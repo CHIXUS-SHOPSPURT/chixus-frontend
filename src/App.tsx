@@ -1549,6 +1549,7 @@ export function App() {
   const [recoveredMasterNodeId, setRecoveredMasterNodeId] = useState<string | null>(null);
   const [recoveredPinCode, setRecoveredPinCode] = useState<string | null>(null);
   const [recoveredCopied, setRecoveredCopied] = useState<boolean>(false);
+  const [loginInfoBanner, setLoginInfoBanner] = useState<string | null>(null);
   const [activePolicyModal, setActivePolicyModal] = useState<'privacy' | 'safety' | 'terms' | null>(null);
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState<boolean>(false);
 
@@ -12312,6 +12313,27 @@ export function App() {
                 </p>
               </div>
 
+              {loginInfoBanner && (
+                <div
+                  id="login-info-banner"
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.45)',
+                    borderRadius: '12px',
+                    padding: '12px 14px',
+                    color: '#34d399',
+                    fontSize: '12.5px',
+                    lineHeight: 1.5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px'
+                  }}
+                >
+                  <Mail style={{ width: '18px', height: '18px', flexShrink: 0, color: '#10b981' }} />
+                  <span>{loginInfoBanner}</span>
+                </div>
+              )}
+
               {/* Login Form Fields */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                 <div>
@@ -12582,6 +12604,7 @@ export function App() {
                       } catch {}
 
                       setIsGuestMode(false);
+                      setLoginInfoBanner(null);
                       setCurrentUserProfile(profileObj);
                       setGeneratedSecretID(opId);
                       setRegPhoneNumber(profileObj.phoneNumber);
@@ -13200,13 +13223,10 @@ export function App() {
                       VERIFICATION CODE SENT
                     </div>
                     <div style={{ fontSize: '12px', color: '#94a3b8', lineHeight: '1.5' }}>
-                      A verification code (<span style={{ color: '#38bdf8', fontWeight: 'bold' }}>6 digit code</span>) has been sent to you on your email:
-                    </div>
-                    <div style={{ fontSize: '13.5px', color: '#38bdf8', fontWeight: 'bold', fontFamily: 'monospace', marginTop: '4px', wordBreak: 'break-all' }}>
-                      {regEmail}
+                      A <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>6-digit verification password</span> has been sent to your email.
                     </div>
                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-                      Please enter the 6-digit verification code below to complete security verification.
+                      Please enter the 6-digit password code below to complete security verification.
                     </div>
                   </div>
 
@@ -13328,11 +13348,11 @@ export function App() {
                             });
                             const data = await res.json().catch(() => null);
                             setIsSendingCodeLoading(false);
-                            if (res.ok && data && data.status === 'sent') {
-                              if (data.code) setPreviewSentCode(data.code);
+                            if (res.ok && (!data || data.status === 'sent' || data.status === 'ok' || data.status === 'success' || data.sent === true)) {
+                              if (data?.code) setPreviewSentCode(data.code);
                               setRegCodeResendSeconds(60);
                               sound.playSuccess();
-                              triggerToast(`✉️ New 6-digit verification code dispatched to ${regEmail.trim()}.`);
+                              triggerToast('✉️ A new 6-digit verification password has been sent to your email.');
                             } else {
                               setRegVerificationError(
                                 data?.error || data?.detail || data?.message || 'Unable to dispatch verification code from backend.'
@@ -13664,7 +13684,7 @@ export function App() {
 
                         const sendData = await sendRes.json().catch(() => null);
 
-                        if (sendRes.ok && sendData && sendData.status === 'sent') {
+                        if (sendRes.ok && (!sendData || sendData.status === 'sent' || sendData.status === 'ok' || sendData.status === 'success' || sendData.sent === true)) {
                           setIsSendingCodeLoading(false);
                           if (sendData?.code) {
                             setPreviewSentCode(sendData.code);
@@ -13674,7 +13694,7 @@ export function App() {
                           setRegVerificationError('');
                           setRegStep('verify_email');
                           sound.playSuccess();
-                          triggerToast(`✉️ A 6-digit verification code has been dispatched to ${trimmedEmail}.`);
+                          triggerToast('✉️ A 6-digit verification password has been sent to your email.');
                           return;
                         }
 
@@ -13743,11 +13763,11 @@ export function App() {
 
                         const verifyData = await verifyRes.json().catch(() => null);
 
-                        if (verifyRes.ok && verifyData && verifyData.status === 'verified') {
+                        if (verifyRes.ok && (!verifyData || verifyData.status === 'verified' || verifyData.status === 'ok' || verifyData.status === 'success' || verifyData.verified === true)) {
                           setIsVerifyingCodeLoading(false);
                           sound.playSuccess();
                           setRegStep('create_password');
-                          triggerToast('✅ Verification code confirmed! Proceed to create your password.');
+                          triggerToast('✅ Verification password confirmed! Proceed to create your 4-digit password.');
                           return;
                         }
 
@@ -14209,85 +14229,6 @@ export function App() {
                     <CheckCircle2 style={{ width: '18px', height: '18px', flexShrink: 0, marginTop: '2px', color: '#10b981' }} />
                     <span style={{ fontWeight: 700 }}>{recoverySuccessMsg}</span>
                   </div>
-
-                  {recoveredMasterNodeId && (
-                    <div style={{ background: 'rgba(8, 12, 20, 0.8)', border: '1px solid rgba(56, 189, 248, 0.35)', borderRadius: '8px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '11px', color: '#94a3b8' }}>Recovered Node ID:</span>
-                        <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#38bdf8', letterSpacing: '0.5px' }}>{recoveredMasterNodeId}</span>
-                      </div>
-                      {recoveredPinCode && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '11px', color: '#94a3b8' }}>Recovered Password:</span>
-                          <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#10b981', letterSpacing: '1px' }}>{recoveredPinCode}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <button
-                      type="button"
-                      id="copy-and-go-to-login-btn"
-                      onClick={() => {
-                        sound.playSuccess();
-                        const credsText = `Node ID: ${recoveredMasterNodeId}\nPassword: ${recoveredPinCode}`;
-                        if (navigator?.clipboard?.writeText) {
-                          navigator.clipboard.writeText(credsText).catch(() => {});
-                        }
-                        if (recoveredMasterNodeId) setUserIdInput(recoveredMasterNodeId);
-                        if (recoveredPinCode) setLoginPasswordInput(recoveredPinCode);
-                        setShowRecoveryModal(false);
-                        setOnboardStage('login');
-                        triggerToast('📋 Credentials copied and loaded into login fields!');
-                      }}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        background: '#0284c7',
-                        border: '1px solid #38bdf8',
-                        color: '#ffffff',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                        fontFamily: 'monospace',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)'
-                      }}
-                    >
-                      <span>📋 Copy Credentials &amp; Go to Login</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      id="return-to-operator-gateway-btn"
-                      onClick={() => {
-                        sound.playClick();
-                        if (recoveredMasterNodeId) setUserIdInput(recoveredMasterNodeId);
-                        if (recoveredPinCode) setLoginPasswordInput(recoveredPinCode);
-                        setShowRecoveryModal(false);
-                        setOnboardStage('login');
-                      }}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '6px',
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#94a3b8',
-                        fontSize: '11px',
-                        fontFamily: 'monospace',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        textDecoration: 'underline'
-                      }}
-                    >
-                      Go to Operator Gateway →
-                    </button>
-                  </div>
                 </div>
               )}
 
@@ -14481,18 +14422,17 @@ export function App() {
                         })
                       });
                       const data = await response.json().catch(() => null);
-                      if (response.ok && data && (data.status === 'success' || data.found || data.recovered_node_id || data.chixus_id)) {
-                        const recId = data.recovered_node_id || data.chixus_id || data.node_id || data.operator_id || null;
-                        if (recId) setRecoveredMasterNodeId(recId);
-                        if (data.recovered_password || data.password || data.code) {
-                          setRecoveredPinCode(String(data.recovered_password || data.password || data.code));
-                        }
+                      if (response.ok && (!data || data.status === 'success' || data.status === 'sent' || data.status === 'ok' || data.found || data.recovered_node_id || data.chixus_id)) {
                         sound.playSuccess();
-                        setRecoverySuccessMsg(
-                          data.message ||
-                            'If matching records exist, your permanent CHIXUS ID and recovery instructions have been dispatched to your registered email.'
-                        );
-                        triggerToast('✨ Recovery instructions dispatched to your email.');
+                        setRecoveryPhone('+');
+                        setRecoveryEmail('');
+                        setRecoveredMasterNodeId(null);
+                        setRecoveredPinCode(null);
+                        setRecoverySuccessMsg('');
+                        setShowRecoveryModal(false);
+                        setOnboardStage('login');
+                        setLoginInfoBanner('A password and your CHIXUS ID have been sent to your email. Please check your inbox and enter them below.');
+                        triggerToast('✉️ A password and your CHIXUS ID have been sent to your email.');
                       } else {
                         sound.playError();
                         setRecoveryErrorMsg(
