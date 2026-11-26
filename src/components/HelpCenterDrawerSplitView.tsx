@@ -28,6 +28,7 @@ import {
   CHIXUS_TERMS_AND_CONDITIONS
 } from '../data/chixusPolicies';
 import { tr } from '../i18n/translations';
+import { API_ENDPOINTS, getAuthHeaders } from '../apiConfig';
 
 export interface HelpCenterDrawerSplitViewProps {
   isOpen: boolean;
@@ -123,12 +124,14 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
       let liveReply: string | null = null;
       try {
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 12000);
-        const res = await fetch('/api/ai/diagnose', {
+        const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+        const res = await fetch(API_ENDPOINTS.AI_CHAT(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             prompt: query,
+            message: query,
             operatorName: userName,
             operatorId,
             mode: 'diagnose',
@@ -146,8 +149,9 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
         window.clearTimeout(timeoutId);
         if (res.ok) {
           const data = await res.json();
-          if (data && typeof data.reply === 'string' && data.reply.trim()) {
-            liveReply = data.reply.trim();
+          const txt = data?.reply || data?.response || data?.message;
+          if (typeof txt === 'string' && txt.trim()) {
+            liveReply = txt.trim();
           }
         }
       } catch {
@@ -204,9 +208,10 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
     if (!contactSubject.trim() || !contactMessage.trim()) return;
 
     try {
-      const res = await fetch('/api/support/ticket', {
+      const res = await fetch(API_ENDPOINTS.SUPPORT_TICKET(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           name: userName || 'Operator',
           email: userEmail || 'operator@chixus.network',

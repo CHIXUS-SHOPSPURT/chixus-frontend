@@ -1,5 +1,6 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import http from 'http';
+import https from 'https';
 import path from 'path';
 import zlib from 'zlib';
 import multer from 'multer';
@@ -617,12 +618,44 @@ async function startServer() {
   const portArg = portArgIdx !== -1 && process.argv[portArgIdx + 1] ? Number(process.argv[portArgIdx + 1]) : null;
   const PORT = portArg || (process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000);
   const upload = multer({ storage: multer.memoryStorage() });
+  const rawEnvBackend = (
+    process.env.CHIXUS_BACKEND_URL ||
+    process.env.VITE_BACKEND_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const isContainerControlPlaneTrap =
+    !rawEnvBackend ||
+    /^https?:\/\/(localhost|127\.0\.0\.1):8000$/i.test(rawEnvBackend);
+  const UPSTREAM_BACKEND_URL = isContainerControlPlaneTrap
+    ? 'https://chixus-backend.onrender.com'
+    : rawEnvBackend;
+  const parsedUpstream = new URL(UPSTREAM_BACKEND_URL);
 
-  app.use(express.json({ limit: '50mb' }));
-  app.use(express.urlencoded({ limit: '50mb', extended: true }));
+  // CORS middleware for local dev, AI Studio preview, and cross-origin clients
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const reqOrigin = req.headers.origin;
+    if (reqOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Accept, Accept-Language, Authorization, Content-Language, Content-Type, Origin, X-Chixus-Device-Fingerprint, X-Chixus-Device-Name, X-Chixus-Device-Token, X-Requested-With'
+    );
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    next();
+  });
 
-  // Endpoint to immediately extract readable text from any uploaded file (PDF, DOCX, XLSX, PPTX, RTF, HTML, TXT, CSV, JSON, code)
-  app.post('/api/extract-file-text', (req: Request, res: Response) => {
+  // Local helper endpoint to extract readable text from uploaded files (PDF, DOCX, XLSX, PPTX, RTF, HTML, TXT, CSV, JSON, code)
+  app.post('/api/extract-file-text', express.json({ limit: '50mb' }), (req: Request, res: Response) => {
     try {
       const fileAttachment = req.body?.fileAttachment || req.body;
       const extracted = extractReadableTextFromFile(fileAttachment);
@@ -635,6 +668,83 @@ async function startServer() {
       return res.status(500).json({ error: msg, extractedText: '' });
     }
   });
+
+  // Upstream HTTP reverse proxy to Render FastAPI backend (runs BEFORE express.json so multipart FormData & streams stay intact)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const p = req.path || '';
+    const isBackendRoute =
+      p === '/health' ||
+      p === '/ready' ||
+      p.startsWith('/api/') ||
+      p.startsWith('/inspect/');
+    if (!isBackendRoute || p === '/api/extract-file-text' || p === '/api/chixus-tts') {
+      return next();
+    }
+
+    const transport = parsedUpstream.protocol === 'https:' ? https : http;
+    const baseUpstreamPath = parsedUpstream.pathname === '/' ? '' : parsedUpstream.pathname.replace(/\/+$/, '');
+    const upstreamPath = `${baseUpstreamPath}${req.originalUrl}`;
+
+    const forwardHeaders: Record<string, string | string[]> = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (v === undefined) continue;
+      const lower = k.toLowerCase();
+      if (lower === 'host' || lower === 'connection' || lower === 'origin' || lower === 'referer' || lower === 'accept-encoding') {
+        continue;
+      }
+      forwardHeaders[k] = v;
+    }
+    forwardHeaders['host'] = parsedUpstream.host;
+    forwardHeaders['origin'] = 'https://chixus.vercel.app';
+
+    const proxyReq = transport.request(
+      {
+        hostname: parsedUpstream.hostname,
+        port: parsedUpstream.port || (parsedUpstream.protocol === 'https:' ? 443 : 80),
+        path: upstreamPath,
+        method: req.method,
+        headers: forwardHeaders,
+        timeout: 55000
+      },
+      (proxyRes) => {
+        const resHeaders: Record<string, string | string[]> = {};
+        for (const [hk, hv] of Object.entries(proxyRes.headers)) {
+          if (hv === undefined) continue;
+          const lower = hk.toLowerCase();
+          if (lower.startsWith('access-control-') || lower === 'transfer-encoding') {
+            continue;
+          }
+          if (lower === 'set-cookie' && Array.isArray(hv)) {
+            resHeaders[hk] = hv.map((c) => c.replace(/;\s*Domain=[^;]+/gi, ''));
+          } else {
+            resHeaders[hk] = hv;
+          }
+        }
+        res.writeHead(proxyRes.statusCode || 502, resHeaders);
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('timeout', () => {
+      proxyReq.destroy(new Error('Upstream backend timeout'));
+    });
+
+    proxyReq.on('error', (err) => {
+      console.warn('[CHIXUS Proxy] Upstream error:', err.message);
+      if (!res.headersSent) {
+        res.status(502).json({
+          status: 'error',
+          reason: 'Unable to reach CHIXUS Cloud backend server.',
+          message: 'Unable to reach CHIXUS Cloud backend server.'
+        });
+      }
+    });
+
+    req.pipe(proxyReq);
+  });
+
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
   // Multilingual & Tribal TTS audio proxy: sanitizes dots/symbols and concatenates clauses into a single seamless MP3 stream
   app.get('/api/chixus-tts', async (req: Request, res: Response) => {
@@ -1343,18 +1453,6 @@ Provide:
     email: 'chinaza.engineer@chixus.network',
     password_hash: '1234',
     headline: 'Lead Firmware & Hardware Architect',
-    country: 'Nigeria',
-    avatar: ''
-  });
-  backendUsers.set('CHI-8492-NG', {
-    id: 'CHI-8492-NG',
-    username: 'CHI-8492-NG',
-    full_name: 'Gopguy Tester',
-    location: 'Lagos, Nigeria',
-    phone: '+234 800 555 8492',
-    email: 'gopguy0@gmail.com',
-    password_hash: '2022',
-    headline: 'QA & Diagnostic Testing Account',
     country: 'Nigeria',
     avatar: ''
   });
@@ -2380,32 +2478,57 @@ Provide:
     }
   });
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, request?: http.IncomingMessage) => {
+    const wsProto = parsedUpstream.protocol === 'https:' ? 'wss:' : 'ws:';
+    const upstreamWsUrl = `${wsProto}//${parsedUpstream.host}${request?.url || '/ws/rear-camera-stream'}`;
+    const headers: Record<string, string> = { Origin: 'https://chixus.vercel.app' };
+    if (request?.headers?.authorization) {
+      headers['Authorization'] = String(request.headers.authorization);
+    }
+    if (request?.headers?.cookie) {
+      headers['Cookie'] = String(request.headers.cookie);
+    }
+
+    const upstreamWs = new WebSocket(upstreamWsUrl, { headers });
+    const pendingMessages: Array<string | Buffer> = [];
+
+    upstreamWs.on('open', () => {
+      while (pendingMessages.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
+        const msg = pendingMessages.shift();
+        if (msg !== undefined) upstreamWs.send(msg);
+      }
+    });
+
+    upstreamWs.on('message', (data, isBinary) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(isBinary ? data : data.toString());
+      }
+    });
+
+    upstreamWs.on('close', (code, reason) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(code === 1005 || code === 1006 ? 1000 : code, reason?.toString());
+      }
+    });
+
+    upstreamWs.on('error', (err) => {
+      console.warn('[CHIXUS WS Proxy] Upstream error:', err.message);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(1011, 'Upstream WebSocket error');
+      }
+    });
+
     ws.on('message', (message: string | Buffer) => {
-      try {
-        const payload = JSON.parse(message.toString());
-        const { frame_base64, symptom_notes, client_timestamp_ms } = payload || {};
-        const diagResult = generateCoreDiagnosticResponse(frame_base64, symptom_notes, client_timestamp_ms);
-        // The backend deliberately returns circuit_reasoning: null during live video streaming
-        diagResult.circuit_reasoning = null;
-        ws.send(JSON.stringify(diagResult));
-      } catch {
-        ws.send(JSON.stringify({
-          status: "REROUTE_TO_SPECIALIST",
-          reroute_reason: "LOW_VISION_CONFIDENCE",
-          vision_analysis: {
-            board_condition: "DEFECTIVE",
-            detected_anomaly: "Corrupted Frame Payload",
-            component_identifier: null,
-            fault_tag: null,
-            vision_confidence_score: 0.1
-          },
-          circuit_reasoning: null,
-          database_routing_filter: {
-            target_fault_tag: null,
-            minimum_engineer_tier: "Senior Tier 3"
-          }
-        }));
+      if (upstreamWs.readyState === WebSocket.OPEN) {
+        upstreamWs.send(message);
+      } else if (upstreamWs.readyState === WebSocket.CONNECTING) {
+        pendingMessages.push(message);
+      }
+    });
+
+    ws.on('close', () => {
+      if (upstreamWs.readyState === WebSocket.OPEN || upstreamWs.readyState === WebSocket.CONNECTING) {
+        upstreamWs.close();
       }
     });
   });

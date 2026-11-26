@@ -10,6 +10,41 @@
  * When variables are unset, requests use relative same-origin routing.
  */
 
+export const DEFAULT_BACKEND_URL = 'https://chixus-backend.onrender.com';
+
+function isProxiedPreviewOrigin(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    const host = (window.location?.hostname || '').toLowerCase();
+    // AI Studio / Cloud Run dev preview origins are rejected by external CORS allowlists,
+    // so route through the same-origin Express proxy in server.ts.
+    return /\.run\.app$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeConfiguredEnvUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  // Ignore AI Studio Cloud Run container's built-in control-plane-api port 8000 env var
+  if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1):8000(\/|$)/i.test(trimmed)) {
+    return false;
+  }
+  // Never resolve loopback env URLs when hosted on a public HTTPS origin (e.g. Vercel)
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.location?.protocol === 'https:' &&
+      /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(trimmed)
+    ) {
+      return false;
+    }
+  } catch {}
+  return true;
+}
+
 export function getBackendBaseUrl(): string {
   // Check user-configured override in localStorage first
   try {
@@ -21,6 +56,11 @@ export function getBackendBaseUrl(): string {
     }
   } catch {}
 
+  // Use same-origin server.ts proxy when running inside AI Studio preview hosts
+  if (isProxiedPreviewOrigin()) {
+    return '';
+  }
+
   // Check Vite environment variables
   const metaEnv = (import.meta as { env?: Record<string, string | undefined> })?.env;
   const envUrl =
@@ -30,27 +70,16 @@ export function getBackendBaseUrl(): string {
     metaEnv?.VITE_API_URL ||
     '';
 
-  if (envUrl && typeof envUrl === 'string' && envUrl.trim()) {
+  if (isSafeConfiguredEnvUrl(envUrl)) {
     return envUrl.trim().replace(/\/+$/, '');
   }
 
-  // Fallback to same-origin relative URL
-  return '';
+  // Default to production Render FastAPI backend
+  return DEFAULT_BACKEND_URL;
 }
 
 export function getWebSocketUrl(): string {
-  // Check explicit environment variable
-  const metaEnv = (import.meta as { env?: Record<string, string | undefined> })?.env;
-  const envWs =
-    metaEnv?.VITE_WS_URL ||
-    metaEnv?.VITE_RENDER_WS_URL ||
-    metaEnv?.VITE_FASTAPI_WS_URL ||
-    '';
-  if (envWs && typeof envWs === 'string' && envWs.trim()) {
-    return envWs.trim();
-  }
-
-  // If backend base URL is configured with http/https, derive corresponding ws/wss
+  // Check user-configured backend override first so WS stays aligned with custom backend
   const baseUrl = getBackendBaseUrl();
   if (baseUrl) {
     try {
@@ -60,13 +89,24 @@ export function getWebSocketUrl(): string {
     } catch {}
   }
 
-  // Fallback to current browser host
-  if (typeof window !== 'undefined') {
+  // If on proxied preview origin, connect WebSocket via same-origin server.ts bridge
+  if (isProxiedPreviewOrigin() && typeof window !== 'undefined') {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws/rear-camera-stream`;
   }
 
-  return 'ws://localhost:8000/ws/rear-camera-stream';
+  // Check explicit environment variable
+  const metaEnv = (import.meta as { env?: Record<string, string | undefined> })?.env;
+  const envWs =
+    metaEnv?.VITE_WS_URL ||
+    metaEnv?.VITE_RENDER_WS_URL ||
+    metaEnv?.VITE_FASTAPI_WS_URL ||
+    '';
+  if (isSafeConfiguredEnvUrl(envWs)) {
+    return envWs.trim();
+  }
+
+  return 'wss://chixus-backend.onrender.com/ws/rear-camera-stream';
 }
 
 export const AUTH_TOKEN_STORAGE_KEY = 'chixus_auth_token_v1';
@@ -109,11 +149,24 @@ export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Recor
   };
 }
 
+export function getAuthMultipartHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+  const token = getAuthToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extraHeaders
+  };
+}
+
 export const API_ENDPOINTS = {
   HEALTH: () => `${getBackendBaseUrl()}/health`,
+  STATUS: () => `${getBackendBaseUrl()}/api/status`,
   INSPECT_SCAN: () => `${getBackendBaseUrl()}/api/v1/inspect-scan`,
   VERIFY_SAFETY: () => `${getBackendBaseUrl()}/inspect/verify-safety`,
+  WS_TICKET: () => `${getBackendBaseUrl()}/api/ws/ticket`,
+  INSPECTIONS_MEDIA_DELETE: (mediaId: string) =>
+    `${getBackendBaseUrl()}/api/inspections/media/${encodeURIComponent(mediaId)}`,
   USER_SEARCH: (id: string) => `${getBackendBaseUrl()}/api/users/search?id=${encodeURIComponent(id)}`,
+  USERS_LIST: () => `${getBackendBaseUrl()}/api/users`,
   AUTH_LOGIN: () => `${getBackendBaseUrl()}/api/auth/login`,
   AUTH_REGISTER: () => `${getBackendBaseUrl()}/api/auth/register`,
   AUTH_LOGOUT: () => `${getBackendBaseUrl()}/api/auth/logout`,
@@ -137,7 +190,13 @@ export const API_ENDPOINTS = {
       : `${getBackendBaseUrl()}/api/notifications`,
   NOTIFICATIONS_MARK_READ: () => `${getBackendBaseUrl()}/api/notifications/mark-read`,
   PRESENCE_HEARTBEAT: () => `${getBackendBaseUrl()}/api/presence/heartbeat`,
-  PRESENCE_ONLINE_USERS: () => `${getBackendBaseUrl()}/api/presence/online-users`
+  PRESENCE_ONLINE_USERS: () => `${getBackendBaseUrl()}/api/presence/online-users`,
+  MESSAGES_SEND: () => `${getBackendBaseUrl()}/api/messages/send`,
+  MESSAGES_HISTORY: () => `${getBackendBaseUrl()}/api/messages/history`,
+  AI_CHAT: () => `${getBackendBaseUrl()}/api/ai/chixus-chat`,
+  AI_QORVEX_CHAT: () => `${getBackendBaseUrl()}/api/ai/qorvex-chat`,
+  AI_SCAN_ANALYZE: () => `${getBackendBaseUrl()}/api/ai/scan-analyze`,
+  SUPPORT_TICKET: () => `${getBackendBaseUrl()}/api/support/ticket`
 };
 
 const INTERNAL_ERROR_PATTERN =

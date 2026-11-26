@@ -64,7 +64,10 @@ import {
   Loader2,
   Video,
   Home,
-  MoreHorizontal
+  MoreHorizontal,
+  QrCode,
+  Upload,
+  Flame
 } from 'lucide-react';
 import SettingsDrawerSplitView from './components/SettingsDrawerSplitView';
 import HelpCenterDrawerSplitView from './components/HelpCenterDrawerSplitView';
@@ -76,6 +79,16 @@ import {
   type CloudSyncFailureState
 } from './components/CloudDisconnectedFallback';
 import DesktopQorvexPanel from './components/DesktopQorvexPanel';
+import PostDraftStatusBar, { type PostComposerDraft } from './components/PostDraftStatusBar';
+import BoardQrScannerModal from './components/BoardQrScannerModal';
+import LinkedBoardDossier from './components/LinkedBoardDossier';
+import {
+  ThermalViewportOverlay,
+  ThermalControlsBar,
+  type ThermalPalette,
+  type DetectedThermalHotspot
+} from './components/ThermalHeatmapOverlay';
+import { generateBoardSpecimenDataUrl, type BoardDigitalTwin } from './data/boardRegistry';
 import { tr, isRtlLanguage } from './i18n/translations';
 import { sharedNetworkConnectivityMonitor } from './services/networkConnectivityService';
 import {
@@ -96,6 +109,7 @@ import {
   API_ENDPOINTS,
   clearAuthToken,
   getAuthHeaders,
+  getAuthMultipartHeaders,
   getAuthToken,
   getBackendBaseUrl,
   getWebSocketUrl,
@@ -112,7 +126,6 @@ import {
   fetchAuthenticatedAccount,
   fetchUserPreferences,
   generateNonPhoneChixusId,
-  isHardcodedTestIdentifier,
   loginWithIdentifier,
   logoutSession,
   mergeRemoteWithLocalPreferences,
@@ -995,6 +1008,8 @@ interface ScanLog {
   label?: string;
   confidence?: string;
   details?: string;
+  boardId?: string;
+  boardTitle?: string;
 }
 
 // ==========================================
@@ -1335,10 +1350,40 @@ const validateLegalFullName = (name: string): boolean => {
 // ==========================================
 // 3. MAIN APPLICATION COMPONENT
 // ==========================================
+function purgeFakeTestAccountIfPresent(): void {
+  try {
+    const token = getAuthToken().trim();
+    const savedId = (localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
+    const savedProfileRaw = localStorage.getItem('chixus_current_user_profile') || '';
+    const isLegacyFakeTestSession =
+      token.startsWith('chixus-test-session-') ||
+      savedId === 'CHI-8492-NG' ||
+      savedProfileRaw.includes('CHI-8492-NG') ||
+      savedProfileRaw.includes('gopguy0@gmail.com');
+
+    if (isLegacyFakeTestSession) {
+      clearAuthToken();
+      localStorage.removeItem('chixus_generated_secret_id');
+      localStorage.removeItem('chixus_current_user_profile');
+      localStorage.removeItem('chixus_user_name_v7');
+      localStorage.removeItem('chixus_user_location_v7');
+      localStorage.removeItem('chixus_headline_v7');
+      localStorage.removeItem('chixus_onboard_stage_v1');
+      localStorage.removeItem('chixus_onboarding_completed_v1');
+      localStorage.removeItem('chixus_terms_accepted_v1');
+      localStorage.removeItem('chixus_explicit_logout_v1');
+    }
+  } catch {}
+}
+
 // Validate persisted session token before routing returning users straight into main_app
 function hasValidStoredAuthToken(): boolean {
+  purgeFakeTestAccountIfPresent();
   const token = getAuthToken().trim();
-  if (!token) return false;
+  if (!token || token.startsWith('chixus-test-session-')) {
+    if (token) clearAuthToken();
+    return false;
+  }
   const parts = token.split('.');
   if (parts.length === 3) {
     try {
@@ -1357,59 +1402,12 @@ function hasValidStoredAuthToken(): boolean {
 }
 
 export function App() {
-  // Default pre-authenticated QA & Diagnostic Operator Profile (CHI-8492-NG) when user hasn't explicitly logged out
-  const ensureDefaultOperatorBootstrap = () => {
-    try {
-      const isExplicitlyLoggedOut = localStorage.getItem('chixus_explicit_logout_v1') === 'true';
-      if (isExplicitlyLoggedOut) return false;
-      const existingToken = getAuthToken().trim();
-      const existingProfile = localStorage.getItem('chixus_current_user_profile');
-      if (existingToken && existingProfile) return true;
-
-      const defaultProfile = {
-        internalId: 'CHI-8492-NG',
-        username: 'CHI-8492-NG',
-        fullName: 'Gopguy Tester',
-        location: 'Lagos, Nigeria',
-        email: 'gopguy0@gmail.com',
-        phoneNumber: '+234 800 555 8492',
-        pendingPhone: null,
-        pendingEmail: null,
-        inspectionsConducted: 0,
-        faultsIsolated: 0,
-        aiScanAccuracy: '0.0%',
-        secretId: 'CHI-8492-NG',
-        headline: 'QA & Diagnostic Testing Account',
-        avatarUrl: defaultBlankOperatorAvatar,
-        coverUrl: metallicBanner,
-        summary: 'QA & Diagnostic Testing Account on CHIXUS sovereign verification network.',
-        experiences: []
-      };
-      setAuthToken('chixus-test-session-CHI-8492-NG');
-      localStorage.setItem('chixus_generated_secret_id', 'CHI-8492-NG');
-      localStorage.setItem('chixus_current_user_profile', JSON.stringify(defaultProfile));
-      localStorage.setItem('chixus_user_name_v7', 'Gopguy Tester');
-      localStorage.setItem('chixus_user_location_v7', 'Lagos, Nigeria');
-      localStorage.setItem('chixus_headline_v7', 'QA & Diagnostic Testing Account');
-      localStorage.setItem('chixus_terms_accepted_v1', 'true');
-      localStorage.setItem('chixus_onboarding_completed_v1', 'true');
-      localStorage.setItem('chixus_onboard_stage_v1', 'main_app');
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   // Onboarding Gateway State: 'splash' | 'login' | 'caution' | 'registration' | 'main_app'
   const [onboardStage, setOnboardStage] = useState<'splash' | 'login' | 'caution' | 'registration' | 'main_app'>(() => {
     try {
       const hasVerifyAction =
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).has('verify');
-
-      if (!hasVerifyAction && ensureDefaultOperatorBootstrap()) {
-        return 'main_app';
-      }
 
       const hasValidSessionToken = hasValidStoredAuthToken();
       const isExplicitlyLoggedOut = localStorage.getItem('chixus_explicit_logout_v1') === 'true';
@@ -1444,11 +1442,15 @@ export function App() {
         localStorage.setItem('chixus_onboard_stage_v1', 'registration');
         return 'registration';
       }
+      if (isExplicitlyLoggedOut || savedStage === 'login') {
+        localStorage.setItem('chixus_onboard_stage_v1', 'login');
+        return 'login';
+      }
 
-      localStorage.setItem('chixus_onboard_stage_v1', 'login');
-      return 'login';
+      localStorage.setItem('chixus_onboard_stage_v1', 'splash');
+      return 'splash';
     } catch {}
-    return 'main_app';
+    return 'splash';
   });
 
   // Persist onboarding/session stage across refreshes
@@ -1620,7 +1622,7 @@ export function App() {
   // Permanent Runtime Credentials State Hooks (only hydrated when authenticated token is active)
   const [generatedSecretID, setGeneratedSecretID] = useState<string>(() => {
     try {
-      if (!getAuthToken()) return '';
+      if (!hasValidStoredAuthToken()) return '';
       return localStorage.getItem('chixus_generated_secret_id') || '';
     } catch {
       return '';
@@ -1650,7 +1652,7 @@ export function App() {
     starLevel?: number;
   } | null>(() => {
     try {
-      if (!getAuthToken()) return null;
+      if (!hasValidStoredAuthToken()) return null;
       const saved = localStorage.getItem('chixus_current_user_profile');
       return saved ? JSON.parse(saved) : null;
     } catch {
@@ -1732,11 +1734,15 @@ export function App() {
       .toUpperCase();
 
     try {
-      const healthRes = await fetch(`${base}/health`, {
+      const healthController = new AbortController();
+      const healthTimeout = window.setTimeout(() => healthController.abort(), 40000);
+      const healthRes = await fetch(API_ENDPOINTS.HEALTH(), {
         method: 'GET',
+        credentials: 'include',
         headers: { Accept: 'application/json' },
-        cache: 'no-store'
-      });
+        cache: 'no-store',
+        signal: healthController.signal
+      }).finally(() => window.clearTimeout(healthTimeout));
       const contentType = healthRes.headers?.get?.('content-type') || '';
       if (contentType.toLowerCase().includes('text/html')) {
         return {
@@ -1775,7 +1781,8 @@ export function App() {
 
       const postsRes = await fetch(`${base}/api/posts`, {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        credentials: 'include',
+        headers: getAuthHeaders({ Accept: 'application/json' }),
         cache: 'no-store'
       });
       if (!postsRes.ok) {
@@ -1795,8 +1802,9 @@ export function App() {
         };
       }
 
-      if (activeId) {
+      if (activeId && getAuthToken()) {
         await fetch(API_ENDPOINTS.NOTIFICATIONS(activeId), {
+          credentials: 'include',
           headers: getAuthHeaders(),
           cache: 'no-store'
         }).catch(() => {});
@@ -2260,12 +2268,17 @@ export function App() {
 
   const handleUpdateApiBaseUrl = (newUrl: string) => {
     const clean = newUrl.trim().replace(/\/+$/, '');
-    setApiBaseUrlState(clean || API_BASE_URL);
-    API_BASE_URL = clean || API_BASE_URL;
     try {
-      localStorage.setItem('chixus_custom_backend_url', clean);
+      if (clean) {
+        localStorage.setItem('chixus_custom_backend_url', clean);
+      } else {
+        localStorage.removeItem('chixus_custom_backend_url');
+      }
     } catch {}
-    triggerToast(`🔗 Network endpoint updated to: ${clean || 'System Default'}`);
+    const resolved = getBackendBaseUrl();
+    setApiBaseUrlState(resolved);
+    API_BASE_URL = resolved;
+    triggerToast(`🔗 Network endpoint updated to: ${resolved || 'System Proxy Default'}`);
   };
 
   const [customBackendInput, setCustomBackendInput] = useState<string>(() => getBackendBaseUrl());
@@ -2276,14 +2289,19 @@ export function App() {
   }>({ status: 'idle', message: '' });
 
   const testBackendConnection = async (targetUrl?: string) => {
-    const urlToTest = (targetUrl !== undefined ? targetUrl : customBackendInput).trim().replace(/\/+$/, '');
-    setBackendTestStatus({ status: 'testing', message: 'Pinging backend /health endpoint...' });
+    const rawTarget = (targetUrl !== undefined ? targetUrl : customBackendInput).trim().replace(/\/+$/, '');
+    const urlToTest = rawTarget || getBackendBaseUrl();
+    setBackendTestStatus({ status: 'testing', message: 'Pinging backend /health endpoint (allowing cold-start wake-up)...' });
     const start = Date.now();
     try {
       const endpoint = urlToTest ? `${urlToTest}/health` : '/health';
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(endpoint, { signal: controller.signal });
+      const timeout = setTimeout(() => controller.abort(), 35000);
+      const res = await fetch(endpoint, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal
+      });
       clearTimeout(timeout);
       const elapsed = Date.now() - start;
       if (res.ok) {
@@ -2305,7 +2323,7 @@ export function App() {
     } catch (err: any) {
       setBackendTestStatus({
         status: 'error',
-        message: err.name === 'AbortError' ? 'Connection timed out (8s)' : 'Unable to connect to backend'
+        message: err.name === 'AbortError' ? 'Connection timed out (35s)' : 'Unable to connect to backend'
       });
       sound.playError();
     }
@@ -3539,7 +3557,9 @@ export function App() {
           const filtered = parsed.filter(
             (p: any) =>
               p?.id !== 'post-seed-chixus-official-welcome' &&
-              String(p?.authorId || '').trim().toUpperCase() !== 'CHIXUS-OFFICIAL'
+              p?.id !== 'post-seed-gopguy-hi' &&
+              String(p?.authorId || '').trim().toUpperCase() !== 'CHIXUS-OFFICIAL' &&
+              String(p?.authorId || '').trim().toUpperCase() !== 'CHI-8492-NG'
           );
           if (filtered.length > 0) {
             return filtered.map((p: any) => {
@@ -3554,9 +3574,8 @@ export function App() {
                 new Set([...existingLikes, ...mapLikes].map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))
               );
               const verifCount = Number(norm.verifications) || 0;
-              if (verifCount > 0 && mergedLikes.length === 0) {
-                const seedAuthorId = (norm.authorId || 'CHI-8492-NG').trim().toUpperCase();
-                mergedLikes = [seedAuthorId];
+              if (verifCount > 0 && mergedLikes.length === 0 && norm.authorId) {
+                mergedLikes = [String(norm.authorId).trim().toUpperCase()];
               }
               return {
                 ...norm,
@@ -3570,24 +3589,7 @@ export function App() {
     } catch {
       // fallback
     }
-    const now = Date.now();
-    return [
-      {
-        id: 'post-seed-gopguy-hi',
-        clientId: 'post-seed-gopguy-hi',
-        author: 'Gopguy Tester',
-        authorId: 'CHI-8492-NG',
-        badge: 'QA & Diagnostic Testing Account',
-        avatar: defaultBlankOperatorAvatar,
-        time: '2 hours ago',
-        createdAt: now - 2 * 60 * 60 * 1000,
-        content: 'Hi',
-        verifications: 1,
-        verified: true,
-        likedByNodeIds: ['CHI-8492-NG'],
-        comments: []
-      }
-    ];
+    return [];
   });
 
   // Live ticker every 5 seconds so post relative timestamps ("seconds ago", "minutes ago", "hours ago", etc.) update automatically
@@ -4330,11 +4332,20 @@ export function App() {
         const deletedKeys = getDeletedPostKeys();
         const likesMap = getGlobalPostLikesMap();
 
-        // Fetch global posts from backend SQLite posts table AND push any unsynced local posts up to the backend
-        const postsSql = `SELECT * FROM posts ORDER BY id ASC LIMIT 100`;
-        const pRes = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(postsSql)}`);
-        const pData = await pRes.json().catch(() => null);
-        const backendRows: any[] = pRes.ok && pData && pData.status === 'success' && Array.isArray(pData.data) ? pData.data : [];
+        // Fetch global posts from backend REST API (GET /api/posts)
+        const pRes = await fetch(API_ENDPOINTS.POSTS(), {
+          credentials: 'include',
+          headers: getAuthHeaders({ Accept: 'application/json' }),
+          cache: 'no-store'
+        }).catch(() => null);
+        const pData = pRes && pRes.ok ? await pRes.json().catch(() => null) : null;
+        const backendRows: any[] = Array.isArray(pData)
+          ? pData
+          : Array.isArray(pData?.posts)
+          ? pData.posts
+          : Array.isArray(pData?.data)
+          ? pData.data
+          : [];
 
         const resolvePeerLiveAvAndName = (authorNameRaw?: string, authorIdRaw?: string, fallbackAv?: string) => {
           const aid = String(authorIdRaw || '').trim().toUpperCase();
@@ -4457,7 +4468,7 @@ export function App() {
         // Push any local posts that are not yet on the backend (and not deleted), preserving each post's true authorId
         const localSavedRaw = localStorage.getItem('chixus_feed_posts_v7');
         const localSavedList: PostItem[] = localSavedRaw ? JSON.parse(localSavedRaw) : [];
-        if (isAccountStateAligned && Array.isArray(localSavedList) && localSavedList.length > 0) {
+        if (isAccountStateAligned && getAuthToken() && Array.isArray(localSavedList) && localSavedList.length > 0) {
           for (const locPost of localSavedList.slice(0, 15)) {
             const normLoc = normalizePostWithReshare(locPost);
             const sig = getCanonicalPostSignature(normLoc);
@@ -4479,19 +4490,18 @@ export function App() {
                 : normLoc;
               const encodedContent = encodePostContentForBackend(syncedLocPost, postAuthorId);
               const imgPayload = syncedLocPost.resharedPost?.postMedia || syncedLocPost.postMedia || null;
-              await fetch(`${API_BASE_URL}/api/posts`, {
+              await fetch(API_ENDPOINTS.POSTS(), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                headers: getAuthHeaders(),
                 body: JSON.stringify({
                   author_id: postAuthorId,
+                  author: syncedLocPost.author || postAuthorId,
                   content: encodedContent,
+                  raw_content: syncedLocPost.content || '',
                   image_url: imgPayload
                 })
               }).catch(() => {});
-              const safeAuthor = (syncedLocPost.author || postAuthorId).replace(/'/g, "''");
-              const safeHead = (syncedLocPost.badge || '').replace(/'/g, "''");
-              const updatePostSql = `UPDATE posts SET author_name='${safeAuthor}', author_headline='${safeHead}' WHERE UPPER(author_id)=UPPER('${postAuthorId}')`;
-              await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updatePostSql)}`).catch(() => {});
             }
           }
         }
@@ -4628,9 +4638,181 @@ export function App() {
     };
   }, [currentUserProfile?.secretId, generatedSecretID, userName, userLocation, userHeadline, avatarUrl, activeTab]);
 
-  // Feed Form State
-  const [newPostContent, setNewPostContent] = useState('');
-  const [newPostImage, setNewPostImage] = useState<string | null>(null);
+  // Feed Form State + Auto-Save Draft Persistence (localStorage)
+  const activePostDraftOwnerKey = (
+    generatedSecretID ||
+    currentUserProfile?.secretId ||
+    'default'
+  )
+    .toString()
+    .trim()
+    .toUpperCase();
+  const postDraftStorageKey = `chixus_post_composer_draft_v1_${activePostDraftOwnerKey}`;
+
+  const readStoredPostDraft = (storageKey: string): PostComposerDraft | null => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<PostComposerDraft>;
+      const content = typeof parsed.content === 'string' ? parsed.content : '';
+      const image = typeof parsed.image === 'string' ? parsed.image : null;
+      if (!content.trim() && !image) return null;
+      return {
+        content,
+        image,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        imageOmittedDueToQuota: Boolean(parsed.imageOmittedDueToQuota)
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const initialRestoredPostDraft = readStoredPostDraft(postDraftStorageKey);
+  const [newPostContent, setNewPostContent] = useState<string>(
+    initialRestoredPostDraft?.content || ''
+  );
+  const [newPostImage, setNewPostImage] = useState<string | null>(
+    initialRestoredPostDraft?.image || null
+  );
+  const [postDraftLastSavedAt, setPostDraftLastSavedAt] = useState<number | null>(
+    initialRestoredPostDraft?.updatedAt || null
+  );
+  const [postDraftRecovered, setPostDraftRecovered] = useState<boolean>(
+    Boolean(initialRestoredPostDraft)
+  );
+  const [postDraftImageOmitted, setPostDraftImageOmitted] = useState<boolean>(
+    Boolean(initialRestoredPostDraft?.imageOmittedDueToQuota)
+  );
+  const [recoverablePostDraft, setRecoverablePostDraft] = useState<PostComposerDraft | null>(null);
+  const lastPostDraftKeyRef = useRef<string>(postDraftStorageKey);
+
+  const persistPostDraftNow = useCallback(
+    (contentVal: string, imageVal: string | null, storageKey: string) => {
+      try {
+        if (!contentVal.trim() && !imageVal) {
+          localStorage.removeItem(storageKey);
+          setPostDraftLastSavedAt(null);
+          setPostDraftImageOmitted(false);
+          return;
+        }
+        const nowTs = Date.now();
+        const payload: PostComposerDraft = {
+          content: contentVal,
+          image: imageVal,
+          updatedAt: nowTs,
+          imageOmittedDueToQuota: false
+        };
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(payload));
+          setPostDraftLastSavedAt(nowTs);
+          setPostDraftImageOmitted(false);
+        } catch {
+          // If attached media exceeds localStorage quota, still persist text draft safely
+          if (contentVal.trim()) {
+            const textOnlyPayload: PostComposerDraft = {
+              content: contentVal,
+              image: null,
+              updatedAt: nowTs,
+              imageOmittedDueToQuota: Boolean(imageVal)
+            };
+            localStorage.setItem(storageKey, JSON.stringify(textOnlyPayload));
+            setPostDraftLastSavedAt(nowTs);
+            setPostDraftImageOmitted(Boolean(imageVal));
+          }
+        }
+      } catch {}
+    },
+    []
+  );
+
+  // Sync draft when switching active account key
+  useEffect(() => {
+    if (lastPostDraftKeyRef.current === postDraftStorageKey) return;
+    lastPostDraftKeyRef.current = postDraftStorageKey;
+    const saved = readStoredPostDraft(postDraftStorageKey);
+    if (saved) {
+      if (!newPostContent.trim() && !newPostImage) {
+        setNewPostContent(saved.content);
+        setNewPostImage(saved.image);
+        setPostDraftLastSavedAt(saved.updatedAt);
+        setPostDraftRecovered(true);
+        setPostDraftImageOmitted(Boolean(saved.imageOmittedDueToQuota));
+        setRecoverablePostDraft(null);
+      } else {
+        setRecoverablePostDraft(saved);
+      }
+    }
+  }, [postDraftStorageKey, newPostContent, newPostImage]);
+
+  // Debounced auto-save on content or image edit
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      persistPostDraftNow(newPostContent, newPostImage, postDraftStorageKey);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [newPostContent, newPostImage, postDraftStorageKey, persistPostDraftNow]);
+
+  // Immediate flush on page hide / tab close / browser navigation
+  useEffect(() => {
+    const flushNow = () => {
+      persistPostDraftNow(newPostContent, newPostImage, postDraftStorageKey);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('beforeunload', flushNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flushNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [newPostContent, newPostImage, postDraftStorageKey, persistPostDraftNow]);
+
+  const clearPersistedPostDraft = useCallback(() => {
+    try {
+      localStorage.removeItem(postDraftStorageKey);
+    } catch {}
+    setPostDraftLastSavedAt(null);
+    setPostDraftRecovered(false);
+    setPostDraftImageOmitted(false);
+    setRecoverablePostDraft(null);
+  }, [postDraftStorageKey]);
+
+  const handleDiscardPostDraft = () => {
+    if (newPostContent.trim() || newPostImage) {
+      setRecoverablePostDraft({
+        content: newPostContent,
+        image: newPostImage,
+        updatedAt: postDraftLastSavedAt || Date.now()
+      });
+    }
+    setNewPostContent('');
+    setNewPostImage(null);
+    try {
+      localStorage.removeItem(postDraftStorageKey);
+    } catch {}
+    setPostDraftLastSavedAt(null);
+    setPostDraftRecovered(false);
+    setPostDraftImageOmitted(false);
+    triggerToast('Unsent post draft cleared');
+  };
+
+  const handleRecoverPostDraft = () => {
+    if (!recoverablePostDraft) return;
+    setNewPostContent(recoverablePostDraft.content);
+    setNewPostImage(recoverablePostDraft.image);
+    setPostDraftLastSavedAt(recoverablePostDraft.updatedAt);
+    setPostDraftRecovered(true);
+    setRecoverablePostDraft(null);
+    persistPostDraftNow(
+      recoverablePostDraft.content,
+      recoverablePostDraft.image,
+      postDraftStorageKey
+    );
+    triggerToast('Unsent post draft restored');
+  };
+
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
   const postFileInputRef = useRef<HTMLInputElement>(null);
@@ -4670,6 +4852,17 @@ export function App() {
 
   // Inspector Diagnostics State (Live Optical Camera + Pre-AI Object Detection + Spoken Tribal Voice)
   const [selectedCircuitImage, setSelectedCircuitImage] = useState<string | null>(null);
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
+  const [linkedBoard, setLinkedBoard] = useState<BoardDigitalTwin | null>(null);
+  const [linkedBoardPayload, setLinkedBoardPayload] = useState<string>('');
+  const [isThermalOverlayEnabled, setIsThermalOverlayEnabled] = useState<boolean>(false);
+  const [thermalPalette, setThermalPalette] = useState<ThermalPalette>('ironbow');
+  const [thermalOpacity, setThermalOpacity] = useState<number>(0.68);
+  const [thermalThresholdOnly, setThermalThresholdOnly] = useState<boolean>(false);
+  const [detectedThermalHotspots, setDetectedThermalHotspots] = useState<DetectedThermalHotspot[]>([]);
+  const [thermalPeakTempC, setThermalPeakTempC] = useState<number | null>(null);
+  const [thermalAvgTempC, setThermalAvgTempC] = useState<number | null>(null);
+  const [focusedThermalHotspotId, setFocusedThermalHotspotId] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanResult, setScanResult] = useState<{
@@ -5411,9 +5604,10 @@ export function App() {
         const myName = userName || 'Operator';
         if (!myOpId) return;
 
-        const heartbeatRes = await fetch(`${API_BASE_URL}/api/presence/heartbeat`, {
+        const heartbeatRes = await fetch(API_ENDPOINTS.PRESENCE_HEARTBEAT(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             operatorId: myOpId,
             fullName: myName,
@@ -5428,7 +5622,10 @@ export function App() {
           }
         }
 
-        const onlineRes = await fetch(`${API_BASE_URL}/api/presence/online-users`).catch(() => null);
+        const onlineRes = await fetch(API_ENDPOINTS.PRESENCE_ONLINE_USERS(), {
+          credentials: 'include',
+          headers: getAuthHeaders()
+        }).catch(() => null);
         if (onlineRes && onlineRes.ok) {
           const oData = await onlineRes.json().catch(() => null);
           if (!isCancelled && oData) {
@@ -5442,7 +5639,8 @@ export function App() {
         }
 
         const receiptRes = await fetch(
-          `${API_BASE_URL}/api/messages/receipts?operatorId=${encodeURIComponent(myOpId)}`
+          `${getBackendBaseUrl()}/api/messages/receipts?operatorId=${encodeURIComponent(myOpId)}`,
+          { credentials: 'include', headers: getAuthHeaders() }
         ).catch(() => null);
         if (receiptRes && receiptRes.ok) {
           const rData = await receiptRes.json().catch(() => null);
@@ -5509,9 +5707,10 @@ export function App() {
       cleanPeerId = String(peerProfiles[peer.name].verifiedId).trim().toUpperCase();
     }
     if (myOpId && cleanPeerId) {
-      fetch(`${API_BASE_URL}/api/messages/mark-read`, {
+      fetch(`${getBackendBaseUrl()}/api/messages/mark-read`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           readerId: myOpId,
           peerId: cleanPeerId,
@@ -7364,14 +7563,18 @@ export function App() {
       await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
 
       if (myId && cleanTargetId) {
-        const sendReceiptRes = await fetch(`${API_BASE_URL}/api/messages/send`, {
+        const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             messageId: msgId,
             senderId: myId,
             recipientId: cleanTargetId,
-            recipientName: targetName
+            recipientName: targetName,
+            sender_username: myId,
+            recipient_node_id: cleanTargetId,
+            message_body: cleanMsg
           })
         }).catch(() => null);
         const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
@@ -9025,37 +9228,19 @@ export function App() {
       })
     );
 
-    // Sync like/unlike to Backend SQLite chixus_post_likes & posts table so all accounts see the exact count (e.g. 1 -> 2)
+    // Sync like/unlike to backend REST endpoint (/api/posts/:id/like)
     (async () => {
       try {
-        const esc = (s: string) => String(s || '').replace(/'/g, "''");
-        if (nextVerified) {
-          const insLikeSql = `INSERT OR REPLACE INTO chixus_post_likes (post_id, user_id, created_at) VALUES ('${esc(postId)}', '${esc(myId)}', ${Date.now()})`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insLikeSql)}`).catch(() => {});
-          for (const uid of nextLikedBy) {
-            if (uid !== myId) {
-              const seedSql = `INSERT OR IGNORE INTO chixus_post_likes (post_id, user_id, created_at) VALUES ('${esc(postId)}', '${esc(uid)}', ${Date.now() - 1000})`;
-              await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(seedSql)}`).catch(() => {});
-            }
-          }
-        } else {
-          const delLikeSql = `DELETE FROM chixus_post_likes WHERE post_id='${esc(postId)}' AND UPPER(user_id)=UPPER('${esc(myId)}')`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(delLikeSql)}`).catch(() => {});
-        }
-
-        const updatedPostObj: PostItem = {
-          ...target,
-          verified: nextVerified,
-          verifications: nextCount,
-          likedByNodeIds: nextLikedBy
-        };
-        const newEncoded = encodePostContentForBackend(updatedPostObj, target.authorId);
-        const numericId = postId.startsWith('db-post-') ? postId.replace('db-post-', '') : '';
-        const whereClause = numericId
-          ? `id=${Number(numericId) || 0}`
-          : `UPPER(author_id)=UPPER('${esc(target.authorId || '')}') AND content LIKE '%${esc((target.content || '').slice(0, 40))}%'`;
-        const updPostSql = `UPDATE posts SET content='${esc(newEncoded)}', verifications=${nextCount} WHERE ${whereClause}`;
-        await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updPostSql)}`).catch(() => {});
+        await fetch(API_ENDPOINTS.POST_LIKE(postId), {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            author_id: myId,
+            user_id: myId,
+            liked: nextVerified
+          })
+        }).catch(() => {});
       } catch {}
     })();
   };
@@ -9109,27 +9294,26 @@ export function App() {
     setPosts((prev) => [newPost, ...prev]);
     setNewPostContent('');
     setNewPostImage(null);
+    clearPersistedPostDraft();
     logUserActivity(`Published a new post on Feed: "${cleanContent.slice(0, 80)}"${newPostImage ? ' (with photo)' : ''}`);
     triggerToast('🚀 Post published across the CHIXUS network!');
 
-    // Persist post to backend so other operators on other phones see it immediately
+    // Persist post to backend so other operators on other devices see it immediately
     try {
       const safeImg = newPostImage || null;
       const encodedText = encodePostContentForBackend(newPost, myNodeId);
-      await fetch(`${API_BASE_URL}/api/posts`, {
+      await fetch(API_ENDPOINTS.POSTS(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           author_id: myNodeId,
+          author: userName || myNodeId,
           content: encodedText,
+          raw_content: cleanContent,
           image_url: safeImg
         })
       });
-      const safeAuthor = (userName || myNodeId).replace(/'/g, "''");
-      const safeHead = (userHeadline || '').replace(/'/g, "''");
-      const safeLoc = (userLocation || 'Sector Relay // Nigeria').replace(/'/g, "''");
-      const updatePostSql = `UPDATE posts SET author_name='${safeAuthor}', author_headline='${safeHead}', author_location='${safeLoc}' WHERE UPPER(author_id)=UPPER('${myNodeId}')`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updatePostSql)}`).catch(() => {});
     } catch {}
   };
 
@@ -9190,6 +9374,7 @@ export function App() {
       const encodedText = encodePostContentForBackend(sharedPost);
       await fetch(API_ENDPOINTS.POST_REPOST(targetPost.id), {
         method: 'POST',
+        credentials: 'include',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           author_id: myNodeId,
@@ -9203,19 +9388,16 @@ export function App() {
 
       await fetch(API_ENDPOINTS.POSTS(), {
         method: 'POST',
+        credentials: 'include',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           author_id: myNodeId,
           author: userName || myNodeId,
           content: encodedText,
+          raw_content: cleanNote,
           image_url: sourceOriginal.postMedia || null
         })
       }).catch(() => {});
-      const safeAuthor = (userName || myNodeId).replace(/'/g, "''");
-      const safeHead = (userHeadline || '').replace(/'/g, "''");
-      const safeLoc = (userLocation || 'Sector Relay // Nigeria').replace(/'/g, "''");
-      const updatePostSql = `UPDATE posts SET author_name='${safeAuthor}', author_headline='${safeHead}', author_location='${safeLoc}' WHERE UPPER(author_id)=UPPER('${myNodeId}')`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updatePostSql)}`).catch(() => {});
     } catch {}
   };
 
@@ -9343,7 +9525,9 @@ export function App() {
           totalInspections: nextCount,
           accuracy: newResult.confidence,
           status: `${srcTag}: ${objLabel}`,
-          fileName: activePreAi?.sourceType === 'uploaded_file' ? 'uploaded_inspection_photo.jpg' : 'live_camera_snap.jpg'
+          fileName: activePreAi?.sourceType === 'uploaded_file' ? 'uploaded_inspection_photo.jpg' : 'live_camera_snap.jpg',
+          boardId: linkedBoard?.boardId,
+          boardTitle: linkedBoard?.title
         };
 
         setScanLogs((prev) => {
@@ -9452,13 +9636,42 @@ export function App() {
     } catch {}
   };
 
-  const startWebSocketStream = () => {
+  const startWebSocketStream = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
     stopWebSocketStream();
 
+    let ticketQuery = '';
+    try {
+      const ticketRes = await fetch(API_ENDPOINTS.WS_TICKET(), {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ scope: 'rear_camera_stream' })
+      }).catch(() => null);
+      if (ticketRes && ticketRes.ok) {
+        const ticketData = await ticketRes.json().catch(() => null);
+        const ticket = ticketData?.ticket || ticketData?.ws_ticket || ticketData?.token;
+        if (ticket) {
+          ticketQuery = `ticket=${encodeURIComponent(String(ticket))}`;
+        }
+      }
+    } catch {}
+    if (!ticketQuery) {
+      const bearer = getAuthToken();
+      if (bearer) {
+        ticketQuery = `token=${encodeURIComponent(bearer)}`;
+      }
+    }
+
+    const withTicket = (baseWsUrl: string): string => {
+      if (!ticketQuery) return baseWsUrl;
+      const sep = baseWsUrl.includes('?') ? '&' : '?';
+      return `${baseWsUrl}${sep}${ticketQuery}`;
+    };
+
     const connectWs = (url: string, isFallback = false) => {
       try {
-        const ws = new WebSocket(url);
+        const ws = new WebSocket(withTicket(url));
         wsClientRef.current = ws;
 
         ws.onopen = () => {
@@ -9577,6 +9790,10 @@ export function App() {
       formData.append('symptom_text', (symptomNotesInput || 'Live inspection stream').trim());
       formData.append('is_live_capture', 'true');
       formData.append('capture_source', 'rear_camera');
+      formData.append('idempotency_key', `inspect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      if (linkedBoard?.boardId) {
+        formData.append('board_id', linkedBoard.boardId);
+      }
 
       const progressInterval = setInterval(() => {
         setScanProgress((prev) => (prev < 90 ? prev + 15 : prev));
@@ -9584,14 +9801,19 @@ export function App() {
 
       try {
         let res: Response;
+        const multipartHeaders = getAuthMultipartHeaders();
         try {
           res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
             method: 'POST',
+            credentials: 'include',
+            headers: multipartHeaders,
             body: formData
           });
         } catch {
           res = await fetch('/api/v1/inspect-scan', {
             method: 'POST',
+            credentials: 'include',
+            headers: multipartHeaders,
             body: formData
           });
         }
@@ -9661,23 +9883,35 @@ export function App() {
     }, 180);
 
     try {
-      const payload: InspectScanRequest = {
-        frame_base64: frameToScan,
-        symptom_notes: symptomNotesInput || undefined,
-        client_timestamp_ms: Date.now()
-      };
+      const formData = new FormData();
+      try {
+        const blobRes = await fetch(frameToScan);
+        const frameBlob = await blobRes.blob();
+        formData.append('file', frameBlob, 'optical_spatial_scan.jpg');
+      } catch {}
+      formData.append('symptom_text', (symptomNotesInput || 'Optical circuit board inspection').trim());
+      formData.append('is_live_capture', 'true');
+      formData.append('capture_source', 'rear_camera');
+      formData.append('idempotency_key', `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      if (linkedBoard?.boardId) {
+        formData.append('board_id', linkedBoard.boardId);
+      }
+
+      const multipartHeaders = getAuthMultipartHeaders();
       let res: Response;
       try {
         res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          credentials: 'include',
+          headers: multipartHeaders,
+          body: formData
         });
       } catch {
         res = await fetch('/api/v1/inspect-scan', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          credentials: 'include',
+          headers: multipartHeaders,
+          body: formData
         });
       }
 
@@ -9700,7 +9934,9 @@ export function App() {
           status: diag.status === 'NO_FAULT_DETECTED' ? 'VERIFIED' : diag.status === 'SUCCESS' ? 'DEFECT_FOUND' : 'WARNING',
           label: diag.vision_analysis.detected_anomaly,
           confidence: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
-          details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`
+          details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`,
+          boardId: linkedBoard?.boardId,
+          boardTitle: linkedBoard?.title
         };
         setScanLogs((prev) => [newLogEntry, ...prev]);
         saveScanLogToIndexedDB(newLogEntry).catch(() => {});
@@ -9739,24 +9975,35 @@ export function App() {
     setSafetyHazardWarning(null);
 
     try {
-      const payload: ZeroEnergySafetyVerificationRequest = {
-        voltage_reading: safetyVoltageReading,
+      const activeVerifier = getMyActiveNodeId() || currentUserProfile?.secretId || 'OPERATOR';
+      const numericVoltage = Number(safetyVoltageReading) || 0;
+      const payload: ZeroEnergySafetyVerificationRequest & Record<string, any> = {
+        voltage_reading: numericVoltage,
         meter_self_test_passed: safetySelfTestPassed,
         circuit_deenergized: safetyCircuitDeenergized,
+        equipment_id: linkedBoard?.boardId || 'CHX-PANEL-01',
+        session_id: `ldl-${Date.now()}`,
+        measured_value: numericVoltage,
+        verifier_id: activeVerifier,
+        ldl_test_conducted: Boolean(safetySelfTestPassed && safetyCircuitDeenergized),
+        source: 'MANUAL',
         notes: `Multimeter live reading: ${safetyVoltageReading}V`
       };
 
+      const reqHeaders = getAuthHeaders();
       let res: Response;
       try {
         res = await fetch(API_ENDPOINTS.VERIFY_SAFETY(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: reqHeaders,
           body: JSON.stringify(payload)
         });
       } catch {
         res = await fetch('/inspect/verify-safety', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: reqHeaders,
           body: JSON.stringify(payload)
         });
       }
@@ -9798,9 +10045,10 @@ export function App() {
     await deleteScanLogFromIndexedDB(log.id).catch(() => {});
     // Attempt backend delete call
     try {
-      fetch(`${getBackendBaseUrl()}/api/inspections/media/${encodeURIComponent(log.id)}`, {
+      fetch(API_ENDPOINTS.INSPECTIONS_MEDIA_DELETE(log.id), {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' }
+        credentials: 'include',
+        headers: getAuthHeaders()
       }).catch(() => {});
     } catch {}
 
@@ -10052,23 +10300,13 @@ export function App() {
       return updated;
     });
 
-    // Delete from backend REST & SQLite posts table so it is permanently removed everywhere
+    // Delete from backend REST API so it is permanently removed everywhere
     try {
       fetch(API_ENDPOINTS.POST_BY_ID(targetId), {
         method: 'DELETE',
+        credentials: 'include',
         headers: getAuthHeaders()
       }).catch(() => {});
-
-      const rawNumStr = targetId.replace('backend-post-', '');
-      if (/^\d+$/.test(rawNumStr)) {
-        const numericId = parseInt(rawNumStr, 10);
-        const delByIdSql = `DELETE FROM posts WHERE id = ${numericId};`;
-        fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(delByIdSql)}`).catch(() => {});
-      }
-      const cleanSnippet = (targetPost.content || '').trim().slice(0, 80).replace(/'/g, "''");
-      const safeClientId = targetId.replace(/'/g, "''");
-      const delByContentSql = `DELETE FROM posts WHERE content LIKE '%${safeClientId}%'${cleanSnippet ? ` OR content LIKE '%${cleanSnippet}%'` : ''};`;
-      fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(delByContentSql)}`).catch(() => {});
     } catch {}
 
     logUserActivity(`Deleted own post from Feed: "${(targetPost.content || '').slice(0, 60)}"`);
@@ -10099,13 +10337,13 @@ export function App() {
       return next;
     });
 
-    // Update on backend REST API & SQLite
+    // Update on backend REST API
     try {
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
       const newEncoded = encodePostContentForBackend(updatedPost, updatedPost.authorId);
 
       fetch(API_ENDPOINTS.POST_BY_ID(targetId), {
         method: 'PUT',
+        credentials: 'include',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           content: newEncoded,
@@ -10113,16 +10351,6 @@ export function App() {
           author_id: updatedPost.authorId
         })
       }).catch(() => {});
-
-      const rawNumStr = targetId.replace('backend-post-', '').replace('db-post-', '');
-      if (/^\d+$/.test(rawNumStr)) {
-        const sql = `UPDATE posts SET content='${esc(newEncoded)}' WHERE id=${parseInt(rawNumStr, 10)};`;
-        fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(sql)}`).catch(() => {});
-      } else {
-        const snippet = esc((editingPostTarget.content || '').slice(0, 40));
-        const sql = `UPDATE posts SET content='${esc(newEncoded)}' WHERE UPPER(author_id)=UPPER('${esc(updatedPost.authorId || '')}')${snippet ? ` AND content LIKE '%${snippet}%'` : ''};`;
-        fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(sql)}`).catch(() => {});
-      }
     } catch {}
 
     logUserActivity(`Edited post on Feed: "${trimmed.slice(0, 60)}"`);
@@ -11482,14 +11710,18 @@ export function App() {
           await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
 
           if (myOpId && cleanTargetId) {
-            const sendReceiptRes = await fetch(`${API_BASE_URL}/api/messages/send`, {
+            const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              headers: getAuthHeaders(),
               body: JSON.stringify({
                 messageId: msgId,
                 senderId: myOpId,
                 recipientId: cleanTargetId,
-                recipientName: targetName
+                recipientName: targetName,
+                sender_username: myOpId,
+                recipient_node_id: cleanTargetId,
+                message_body: displayMsgText
               })
             }).catch(() => null);
             const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
@@ -12104,8 +12336,7 @@ export function App() {
                       background: 'rgba(17, 22, 32, 0.92)',
                       border:
                         userIdInput.trim().length > 0 &&
-                        !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim()) &&
-                        !isHardcodedTestIdentifier(userIdInput.trim())
+                        !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim())
                           ? '1.5px solid #ef4444'
                           : '1px solid rgba(203, 213, 225, 0.2)',
                       borderRadius: '14px',
@@ -12113,8 +12344,7 @@ export function App() {
                       minHeight: '54px',
                       boxShadow:
                         userIdInput.trim().length > 0 &&
-                        !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim()) &&
-                        !isHardcodedTestIdentifier(userIdInput.trim())
+                        !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim())
                           ? '0 10px 26px rgba(239, 68, 68, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
                           : '0 12px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
                       transition: 'all 0.2s ease'
@@ -12126,8 +12356,7 @@ export function App() {
                         height: '16px',
                         color:
                           userIdInput.trim().length > 0 &&
-                          !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim()) &&
-                          !isHardcodedTestIdentifier(userIdInput.trim())
+                          !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim())
                             ? '#ef4444'
                             : '#38bdf8',
                         marginRight: '10px',
@@ -12162,8 +12391,7 @@ export function App() {
                     />
                   </div>
                   {userIdInput.trim().length > 0 &&
-                    !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim()) &&
-                    !isHardcodedTestIdentifier(userIdInput.trim()) && (
+                    !/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(userIdInput.trim()) && (
                       <div
                         id="login-invalid-id-alert"
                         style={{
@@ -12290,7 +12518,7 @@ export function App() {
                     }
 
                     const hardwareNodeIdPattern = /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i;
-                    if (!hardwareNodeIdPattern.test(rawInput) && !isHardcodedTestIdentifier(userIdInput.trim())) {
+                    if (!hardwareNodeIdPattern.test(rawInput)) {
                       sound.playError();
                       setToastFeedback('❌ Invalid ID — Please enter a valid CHIXUS ID (e.g. CHI-2022-NG).');
                       return;
@@ -13090,7 +13318,8 @@ export function App() {
                           try {
                             const res = await fetch(API_ENDPOINTS.AUTH_SEND_CODE(), {
                               method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
+                              credentials: 'include',
+                              headers: getAuthHeaders(),
                               body: JSON.stringify({
                                 email: regEmail.trim(),
                                 fullName: regFullName.trim(),
@@ -13423,7 +13652,8 @@ export function App() {
                       try {
                         const sendRes = await fetch(API_ENDPOINTS.AUTH_SEND_CODE(), {
                           method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include',
+                          headers: getAuthHeaders(),
                           body: JSON.stringify({
                             email: trimmedEmail,
                             fullName: trimmedName,
@@ -13506,7 +13736,8 @@ export function App() {
                       try {
                         const verifyRes = await fetch(API_ENDPOINTS.AUTH_VERIFY_CODE(), {
                           method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include',
+                          headers: getAuthHeaders(),
                           body: JSON.stringify({ node_id: regEmail.trim(), email: regEmail.trim(), code: cleanCode })
                         });
 
@@ -14241,7 +14472,8 @@ export function App() {
                     try {
                       const response = await fetch(API_ENDPOINTS.AUTH_RECOVER_ID(), {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        headers: getAuthHeaders(),
                         body: JSON.stringify({
                           phone: p,
                           phone_number: p,
@@ -15170,6 +15402,20 @@ export function App() {
                     <Send className="h-3.5 w-3.5 -rotate-12 text-[#070a10]" />
                     <span>Share Update</span>
                   </button>
+
+                  {!isGuestMode && (
+                    <PostDraftStatusBar
+                      darkMode={darkModeTheme}
+                      hasActiveContent={Boolean(safeTrim(newPostContent) || newPostImage)}
+                      lastSavedAt={postDraftLastSavedAt}
+                      wasRecovered={postDraftRecovered}
+                      imageOmittedDueToQuota={postDraftImageOmitted}
+                      recoverableDraft={recoverablePostDraft}
+                      onDiscardDraft={handleDiscardPostDraft}
+                      onRecoverDraft={handleRecoverPostDraft}
+                      onDismissRecoverable={() => setRecoverablePostDraft(null)}
+                    />
+                  )}
                 </form>
 
                 {/* DESKTOP INLINE HORIZONTAL POST COMPOSER (>= 1024px) */}
@@ -15267,6 +15513,20 @@ export function App() {
                         <X className="h-4 w-4" />
                       </button>
                     </div>
+                  )}
+
+                  {!isGuestMode && (
+                    <PostDraftStatusBar
+                      darkMode={darkModeTheme}
+                      hasActiveContent={Boolean(safeTrim(newPostContent) || newPostImage)}
+                      lastSavedAt={postDraftLastSavedAt}
+                      wasRecovered={postDraftRecovered}
+                      imageOmittedDueToQuota={postDraftImageOmitted}
+                      recoverableDraft={recoverablePostDraft}
+                      onDiscardDraft={handleDiscardPostDraft}
+                      onRecoverDraft={handleRecoverPostDraft}
+                      onDismissRecoverable={() => setRecoverablePostDraft(null)}
+                    />
                   )}
                 </form>
 
@@ -16056,6 +16316,17 @@ export function App() {
                   transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
                 }}
               >
+                <input
+                  ref={inspectorFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleCircuitImageUpload(e);
+                    e.target.value = '';
+                  }}
+                />
+
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Cpu style={{ width: '18px', height: '18px', color: '#38bdf8' }} />
@@ -16065,21 +16336,120 @@ export function App() {
                       </span>
                     </div>
                   </div>
-                  <span
-                    style={{
-                      fontSize: '9.5px',
-                      fontFamily: 'monospace',
-                      fontWeight: 'bold',
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      background: isLiveCameraActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(56, 189, 248, 0.12)',
-                      border: isLiveCameraActive ? '1px solid #10b981' : '1px solid #38bdf8',
-                      color: isLiveCameraActive ? '#34d399' : '#38bdf8'
-                    }}
-                  >
-                    {isLiveCameraActive ? '● LIVE CAMERA ACTIVE' : '📸 READY TO SNAP'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      id="open-board-qr-scanner-btn"
+                      onClick={() => {
+                        sound.playClick();
+                        stopWebSocketStream();
+                        stopLiveCameraStream();
+                        setIsQrScannerOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        linkedBoard
+                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300'
+                          : darkModeTheme
+                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/70'
+                          : 'border-slate-300 bg-white text-slate-800 hover:border-cyan-500'
+                      }`}
+                    >
+                      <QrCode className="h-3.5 w-3.5 text-cyan-400" />
+                      <span>{linkedBoard ? `Board: ${linkedBoard.modelCode}` : 'Scan Board QR'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      id="upload-pcb-image-btn"
+                      onClick={() => {
+                        sound.playClick();
+                        inspectorFileInputRef.current?.click();
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        darkModeTheme
+                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/70'
+                          : 'border-slate-300 bg-white text-slate-800'
+                      }`}
+                    >
+                      <Upload className="h-3.5 w-3.5 text-sky-400" />
+                      <span>Upload PCB</span>
+                    </button>
+
+                    {selectedCircuitImage && !isLiveCameraActive && (
+                      <button
+                        type="button"
+                        id="quick-toggle-thermal-btn"
+                        onClick={() => {
+                          sound.playClick();
+                          setIsThermalOverlayEnabled((prev) => !prev);
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                          isThermalOverlayEnabled
+                            ? 'border-amber-500 bg-amber-500/20 text-amber-300'
+                            : darkModeTheme
+                            ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/70'
+                            : 'border-slate-300 bg-white text-slate-800'
+                        }`}
+                      >
+                        <Flame className="h-3.5 w-3.5 text-amber-400" />
+                        <span>{isThermalOverlayEnabled ? 'Thermal ON' : 'Thermal Map'}</span>
+                      </button>
+                    )}
+
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontFamily: 'monospace',
+                        fontWeight: 'bold',
+                        padding: '4px 8px',
+                        borderRadius: '6px',
+                        background: isLiveCameraActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(56, 189, 248, 0.12)',
+                        border: isLiveCameraActive ? '1px solid #10b981' : '1px solid #38bdf8',
+                        color: isLiveCameraActive ? '#34d399' : '#38bdf8'
+                      }}
+                    >
+                      {isLiveCameraActive ? '● LIVE CAMERA ACTIVE' : '📸 READY TO SNAP'}
+                    </span>
+                  </div>
                 </div>
+
+                {/* Linked Physical Board Schematic & Digital Diagnostic History Dossier */}
+                {linkedBoard && (
+                  <LinkedBoardDossier
+                    board={linkedBoard}
+                    scannedQrPayload={linkedBoardPayload}
+                    darkMode={darkModeTheme}
+                    liveScanLogs={scanLogs}
+                    onLoadBoardSpecimen={(b) => {
+                      stopWebSocketStream();
+                      stopLiveCameraStream();
+                      const specimenDataUrl = generateBoardSpecimenDataUrl(b);
+                      if (specimenDataUrl) {
+                        setSelectedCircuitImage(specimenDataUrl);
+                        setFocusedThermalHotspotId(null);
+                        setIsThermalOverlayEnabled(true);
+                        triggerToast(`Loaded ${b.title} specimen & thermal map`);
+                      }
+                    }}
+                    onLoadHistoricalImage={(imgUrl) => {
+                      stopWebSocketStream();
+                      stopLiveCameraStream();
+                      setSelectedCircuitImage(imgUrl);
+                      setFocusedThermalHotspotId(null);
+                      triggerToast('Loaded historical capture to viewport');
+                    }}
+                    onRescanQr={() => {
+                      stopWebSocketStream();
+                      stopLiveCameraStream();
+                      setIsQrScannerOpen(true);
+                    }}
+                    onUnlinkBoard={() => {
+                      setLinkedBoard(null);
+                      setLinkedBoardPayload('');
+                      triggerToast('Unlinked physical board QR');
+                    }}
+                  />
+                )}
 
                 {/* Live Camera & Optical Image Processing Filters Toolbar */}
                 <div
@@ -16600,9 +16970,18 @@ export function App() {
                     </div>
                   ) : selectedCircuitImage ? (
                     <div
-                      onClick={() => setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' })}
-                      style={{ width: '100%', height: '260px', cursor: 'zoom-in', position: 'relative' }}
-                      title="Tap image to view full screen"
+                      onClick={() => {
+                        if (!isThermalOverlayEnabled) {
+                          setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' });
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        height: '280px',
+                        cursor: isThermalOverlayEnabled ? 'crosshair' : 'zoom-in',
+                        position: 'relative'
+                      }}
+                      title={isThermalOverlayEnabled ? 'Move cursor to probe thermal °C' : 'Tap image to view full screen'}
                     >
                       <img
                         src={selectedCircuitImage}
@@ -16623,6 +17002,30 @@ export function App() {
                           transition: 'filter 0.2s ease'
                         }}
                       />
+
+                      {/* Radiometric Thermal Heat Map Overlay */}
+                      <ThermalViewportOverlay
+                        imageSrc={selectedCircuitImage}
+                        enabled={isThermalOverlayEnabled}
+                        palette={thermalPalette}
+                        opacity={thermalOpacity}
+                        hotspotThresholdOnly={thermalThresholdOnly}
+                        ambientTempC={25.0}
+                        linkedHotspots={linkedBoard?.thermalHotspots}
+                        diagnosticBox={
+                          coreDiagnostic?.status === 'SUCCESS' ? coreDiagnostic.bounding_box : null
+                        }
+                        focusedHotspotId={focusedThermalHotspotId}
+                        onHotspotsComputed={(hotspots, maxT, avgT) => {
+                          setDetectedThermalHotspots(hotspots);
+                          setThermalPeakTempC(maxT);
+                          setThermalAvgTempC(avgT);
+                        }}
+                        onExpandLightbox={() =>
+                          setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' })
+                        }
+                      />
+
                       {/* Bounding Box Overlay on static capture (Strict Defect Rendering only) */}
                       {coreDiagnostic?.status === 'SUCCESS' &&
                         coreDiagnostic?.vision_analysis?.board_condition === 'DEFECTIVE' &&
@@ -16668,17 +17071,23 @@ export function App() {
                           position: 'absolute',
                           top: '8px',
                           left: '8px',
-                          background: 'rgba(5, 150, 105, 0.9)',
+                          background: isThermalOverlayEnabled
+                            ? 'rgba(217, 119, 6, 0.92)'
+                            : 'rgba(5, 150, 105, 0.9)',
                           border: '1px solid #ffffff',
                           color: '#ffffff',
                           fontSize: '9.5px',
                           fontFamily: 'monospace',
                           fontWeight: 'bold',
                           padding: '3px 8px',
-                          borderRadius: '6px'
+                          borderRadius: '6px',
+                          zIndex: 20,
+                          pointerEvents: 'none'
                         }}
                       >
-                        📸 OPTICAL SENSOR CAPTURE
+                        {isThermalOverlayEnabled
+                          ? `🔥 THERMAL OVERLAY (${thermalPalette.toUpperCase()})`
+                          : '📸 OPTICAL SENSOR CAPTURE'}
                       </span>
                     </div>
                   ) : (
@@ -17041,7 +17450,56 @@ export function App() {
                       }}
                     />
                   </div>
+
+                  {/* Thermal Heat Map Overlay Controls & Hotspot Readout */}
+                  <ThermalControlsBar
+                    darkMode={darkModeTheme}
+                    hasImage={Boolean(selectedCircuitImage)}
+                    enabled={isThermalOverlayEnabled}
+                    palette={thermalPalette}
+                    opacity={thermalOpacity}
+                    hotspotThresholdOnly={thermalThresholdOnly}
+                    hotspots={detectedThermalHotspots}
+                    maxTempC={thermalPeakTempC}
+                    avgTempC={thermalAvgTempC}
+                    focusedHotspotId={focusedThermalHotspotId}
+                    onToggleEnabled={() => {
+                      sound.playClick();
+                      setIsThermalOverlayEnabled((prev) => !prev);
+                    }}
+                    onPaletteChange={(p) => {
+                      sound.playClick();
+                      setThermalPalette(p);
+                    }}
+                    onOpacityChange={(val) => setThermalOpacity(val)}
+                    onToggleThresholdOnly={() => {
+                      sound.playClick();
+                      setThermalThresholdOnly((prev) => !prev);
+                    }}
+                    onFocusHotspot={(id) => setFocusedThermalHotspotId(id)}
+                  />
                 </div>
+
+                {/* Physical Board QR Scanner Modal */}
+                <BoardQrScannerModal
+                  isOpen={isQrScannerOpen}
+                  darkMode={darkModeTheme}
+                  onClose={() => setIsQrScannerOpen(false)}
+                  onBoardLinked={(board, rawPayload) => {
+                    sound.playSuccess();
+                    setLinkedBoard(board);
+                    setLinkedBoardPayload(rawPayload);
+                    setIsQrScannerOpen(false);
+                    if (!selectedCircuitImage) {
+                      const specimenDataUrl = generateBoardSpecimenDataUrl(board);
+                      if (specimenDataUrl) {
+                        setSelectedCircuitImage(specimenDataUrl);
+                      }
+                    }
+                    logUserActivity(`Linked physical board QR: ${board.title} (${board.serialNumber})`);
+                    triggerToast(`QR Linked: ${board.title} schematics & history loaded`);
+                  }}
+                />
 
                 {/* ======================================================== */}
                 {/* SPATIAL PAN COMPLETE POPUP: ⚡ RUN SCAN                  */}

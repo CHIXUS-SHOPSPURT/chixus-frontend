@@ -4,7 +4,12 @@
 
 import { CHIXUS_AI_PROFILE_AVATAR } from './chixusAiProfileData';
 import { CHIXUS_AI_ASSISTANT_BADGE } from './chixusAiBadgeData';
-import { getBackendBaseUrl } from './apiConfig';
+import {
+  API_ENDPOINTS,
+  getAuthHeaders,
+  getAuthMultipartHeaders,
+  getBackendBaseUrl
+} from './apiConfig';
 
 export const CHIXUS_AI_BOT_ID = 'chixus-ai-bot';
 export const CHIXUS_AI_BOT_AVATAR: string = CHIXUS_AI_PROFILE_AVATAR;
@@ -1325,31 +1330,37 @@ export async function generatePostEducationFromAi(
   appContext?: ChixusLiveAppContext
 ): Promise<string> {
   try {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
-    const backendBase = getBackendBaseUrl();
-    const ep = backendBase ? `${backendBase}/api/ai/diagnose` : '/api/ai/diagnose';
-    const response = await fetch(ep, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        mode: 'educate_post',
-        targetPost: post,
-        prompt: `Read and educate me on this post by ${post.author}: "${post.content}"`,
-        operatorName,
-        operatorId,
-        appContext
-      }),
-      signal: controller.signal
-    });
-    window.clearTimeout(timeoutId);
+    const endpointsToTry = [API_ENDPOINTS.AI_CHAT(), API_ENDPOINTS.AI_QORVEX_CHAT()];
+    for (const ep of endpointsToTry) {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+      try {
+        const response = await fetch(ep, {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            mode: 'educate_post',
+            targetPost: post,
+            prompt: `Read and educate me on this post by ${post.author}: "${post.content}"`,
+            message: `Read and educate me on this post by ${post.author}: "${post.content}"`,
+            operatorName,
+            operatorId,
+            appContext
+          }),
+          signal: controller.signal
+        });
+        window.clearTimeout(timeoutId);
 
-    if (response.ok) {
-      const data = await response.json();
-      if (data && typeof data.reply === 'string' && data.reply.trim()) {
-        return cleanAiMessageText(data.reply);
+        if (response.ok) {
+          const data = await response.json();
+          const txt = data?.reply || data?.response || data?.message || data?.answer;
+          if (typeof txt === 'string' && txt.trim()) {
+            return cleanAiMessageText(txt);
+          }
+        }
+      } catch {
+        window.clearTimeout(timeoutId);
       }
     }
   } catch {
@@ -1467,22 +1478,28 @@ export async function extractFileAttachmentForAi(file: File): Promise<ChixusFile
 
   let extractedContent = sanitizeExtractedFileTextClient(rawText);
 
-  // Request server-side deep extraction for PDF, DOCX, XLSX, PPTX, RTF, HTML, and text files
+  // Request server-side deep extraction when running alongside Express helper
   if (dataUrl && !isImageFile) {
     try {
-      const resp = await fetch('/api/extract-file-text', {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+      const base = getBackendBaseUrl();
+      const extractUrl = base ? `${base}/api/extract-file-text` : '/api/extract-file-text';
+      const resp = await fetch(extractUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           name: fileName,
           type: file.type || 'application/octet-stream',
           size: file.size,
           content: extractedContent.slice(0, 60000),
           dataUrl
-        })
+        }),
+        signal: controller.signal
       });
+      window.clearTimeout(timeoutId);
       if (resp.ok) {
-        const parsed = await resp.json();
+        const parsed = await resp.json().catch(() => null);
         if (parsed && typeof parsed.extractedText === 'string' && parsed.extractedText.trim()) {
           extractedContent = parsed.extractedText.trim();
         }
@@ -1530,22 +1547,41 @@ export interface HardwareScanResponse {
 export async function analyzeHardwareScanWithAi(
   options: HardwareScanOptions
 ): Promise<HardwareScanResponse> {
-  const customBackend = getBackendBaseUrl();
-  const endpointsToTry = ['/api/ai/scan-analyze'];
-  if (customBackend) {
-    endpointsToTry.unshift(`${customBackend}/api/ai/scan-analyze`);
+  const endpointsToTry = [API_ENDPOINTS.AI_SCAN_ANALYZE(), API_ENDPOINTS.INSPECT_SCAN()];
+
+  let imageBlob: Blob | null = null;
+  if (options.image) {
+    try {
+      const blobRes = await fetch(options.image);
+      imageBlob = await blobRes.blob();
+    } catch {
+      imageBlob = null;
+    }
   }
 
   for (const ep of endpointsToTry) {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 35000);
     try {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 22000);
+      const formData = new FormData();
+      if (imageBlob) {
+        formData.append('file', imageBlob, options.fileName || 'circuit_scan.jpg');
+      }
+      formData.append(
+        'symptom_text',
+        (options.prompt || options.preAi?.detectedObjectClass || 'Inspect PCB and solder joints').trim()
+      );
+      formData.append('is_live_capture', options.sourceType === 'live_camera' ? 'true' : 'false');
+      formData.append(
+        'capture_source',
+        options.sourceType === 'live_camera' ? 'rear_camera' : 'uploaded_file'
+      );
+
       const response = await fetch(ep, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(options),
+        credentials: 'include',
+        headers: getAuthMultipartHeaders(),
+        body: formData,
         signal: controller.signal
       });
       window.clearTimeout(timeoutId);
@@ -1557,7 +1593,7 @@ export async function analyzeHardwareScanWithAi(
         }
       }
     } catch {
-      // Continue to next or fallback
+      window.clearTimeout(timeoutId);
     }
   }
 
@@ -1624,22 +1660,17 @@ export async function generateSmartChixusAiReply(
   }
 
   try {
-    const customBackend = getBackendBaseUrl();
-    const endpointsToTry = ['/api/ai/chixus-chat', '/api/ai/chat', '/api/ai/diagnose', '/api/chixus-ai'];
-    if (customBackend) {
-      endpointsToTry.unshift(`${customBackend}/api/ai/chixus-chat`);
-    }
+    const endpointsToTry = [API_ENDPOINTS.AI_CHAT(), API_ENDPOINTS.AI_QORVEX_CHAT()];
 
     let successReply: string | null = null;
     for (const ep of endpointsToTry) {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
       try {
-        const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 20000);
         const response = await fetch(ep, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
+          credentials: 'include',
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             message: cleanInput,
             prompt:

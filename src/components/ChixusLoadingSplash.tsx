@@ -33,7 +33,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
   onSyncFailed,
   onNetworkSync,
   minDurationMs = 2100,
-  maxDurationMs = 5200,
+  maxDurationMs = 45000,
 }) => {
   const [progress, setProgress] = useState(0);
   const [syncPhaseLabel, setSyncPhaseLabel] = useState('Connecting');
@@ -123,7 +123,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
         }
         const initialSnap = await Promise.race([
           sharedNetworkConnectivityMonitor.checkNow({ force: true }),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2200)),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
         ]).catch(() => null);
 
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -142,6 +142,12 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
           targetCeiling = 78;
         }
 
+        const wakeHintTimer = setTimeout(() => {
+          if (!cancelled && !syncFinished) {
+            setSyncPhaseLabel('Waking cloud');
+          }
+        }, 4000);
+
         if (onNetworkSyncRef.current) {
           const result = await Promise.race([
             onNetworkSyncRef.current(),
@@ -152,12 +158,13 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
                     ok: false,
                     category: 'unreachable',
                     reason:
-                      'Cloud synchronization timed out because the network is too slow or unreachable. Please check your connection and try again.',
+                      'Cloud synchronization timed out because the server is still waking up or unreachable. Please check your connection and try again.',
                   }),
-                3200
+                42000
               )
             ),
           ]);
+          clearTimeout(wakeHintTimer);
 
           if (result === false) {
             syncOutcome = {

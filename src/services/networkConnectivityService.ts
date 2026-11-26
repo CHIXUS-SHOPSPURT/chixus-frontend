@@ -59,7 +59,7 @@ export interface ConnectivitySnapshot {
 
 export const DEFAULT_CONNECTIVITY_CONFIG: ConnectivityMonitorConfig = {
   checkIntervalMs: 15000,
-  requestTimeoutMs: 4500,
+  requestTimeoutMs: 15000,
   stableLatencyThresholdMs: 900,
   poorLatencyThresholdMs: 3000,
   jitterThresholdMs: 650,
