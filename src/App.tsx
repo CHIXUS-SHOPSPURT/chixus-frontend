@@ -1185,6 +1185,34 @@ export const getActiveApiBaseUrl = (): string => {
 };
 let API_BASE_URL = getActiveApiBaseUrl();
 
+const normalizeCoreDiagnostic = (diag: CoreDiagnosticResponse): CoreDiagnosticResponse => {
+  if (!diag || typeof diag !== 'object') return diag;
+  const raw = diag as unknown as Record<string, any>;
+  const rawVis = Number(diag.vision_analysis?.vision_confidence_score ?? raw.confidence_score ?? 0);
+  const normVis = rawVis > 1 ? rawVis / 100 : rawVis;
+  const rawReason = Number(diag.circuit_reasoning?.reasoning_confidence_score ?? raw.confidence_score ?? 0);
+  const normReason = rawReason > 1 ? rawReason / 100 : rawReason;
+  return {
+    ...diag,
+    vision_analysis: diag.vision_analysis
+      ? {
+          ...diag.vision_analysis,
+          vision_confidence_score: normVis
+        }
+      : ({
+          board_condition: raw.fault_detected ? 'DEFECTIVE' : 'HEALTHY_INTACT',
+          detected_anomaly: raw.fault_classification || raw.technical_findings || 'None',
+          vision_confidence_score: normVis
+        } as CoreDiagnosticResponse['vision_analysis']),
+    circuit_reasoning: diag.circuit_reasoning
+      ? {
+          ...diag.circuit_reasoning,
+          reasoning_confidence_score: normReason
+        }
+      : diag.circuit_reasoning
+  };
+};
+
 // Mandatory Global Regional Configuration Matrix
 export interface GlobalRegion {
   country: string;
@@ -3320,41 +3348,20 @@ export function App() {
         }
       } catch {}
 
-      // 7. Update Backend SQLite users, connection requests, notifications, direct messages, and endorsements tables
-      if (safeSqlThumb) {
-        const escAv = safeSqlThumb.replace(/'/g, "''");
-        const escId = myNodeId.replace(/'/g, "''");
-        const whereUser = isChinaza
-          ? `UPPER(id) IN ('CHI-7649-NG', 'CHI-4591-NG')`
-          : `UPPER(id)=UPPER('${escId}')`;
-        const whereFrom = isChinaza
-          ? `UPPER(from_id) IN ('CHI-7649-NG', 'CHI-4591-NG')`
-          : `UPPER(from_id)=UPPER('${escId}')`;
-        await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-            `UPDATE users SET avatar='${escAv}' WHERE ${whereUser}`
-          )}`
-        ).catch(() => {});
-        await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-            `UPDATE chixus_connection_requests SET from_avatar='${escAv}' WHERE ${whereFrom}`
-          )}`
-        ).catch(() => {});
-        await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-            `UPDATE chixus_notifications SET from_avatar='${escAv}' WHERE ${whereFrom}`
-          )}`
-        ).catch(() => {});
-        await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-            `UPDATE chixus_direct_messages SET from_avatar='${escAv}' WHERE ${whereFrom}`
-          )}`
-        ).catch(() => {});
-        await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-            `UPDATE chixus_endorsements SET from_avatar='${escAv}' WHERE ${whereFrom}`
-          )}`
-        ).catch(() => {});
+      // 7. Sync avatar update to authenticated backend account & profile REST endpoints
+      if (safeSqlThumb && getAuthToken()) {
+        await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ avatar: safeSqlThumb })
+        }).catch(() => {});
+        await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+          method: 'PUT',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ avatarUrl: safeSqlThumb })
+        }).catch(() => {});
       }
     } catch {}
   };
@@ -3411,10 +3418,12 @@ export function App() {
 
         if (!chinazaBestAv) {
           try {
-            const cSql = `SELECT avatar FROM users WHERE UPPER(id) IN ('CHI-7649-NG', 'CHI-4591-NG') ORDER BY LENGTH(avatar) DESC LIMIT 1`;
-            const cRes = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(cSql)}`);
-            const cData = await cRes.json().catch(() => null);
-            const dbAv = cData?.data?.[0]?.avatar;
+            const cRes = await fetch(API_ENDPOINTS.USER_PROFILE('CHI-7649-NG'), {
+              headers: getAuthHeaders()
+            });
+            const cData = cRes.ok ? await cRes.json().catch(() => null) : null;
+            const profObj = cData?.profile || cData?.user || cData;
+            const dbAv = profObj?.avatar || profObj?.avatar_url || profObj?.avatarUrl;
             if (isRealCustomAvatar(dbAv)) {
               chinazaBestAv = dbAv;
             }
@@ -3456,23 +3465,26 @@ export function App() {
           }
         }));
 
-        // 2. Hydrate the current active account strictly from its own per-account vault + IndexedDB + Backend SQLite row
+        // 2. Hydrate the current active account strictly from its own per-account vault + IndexedDB + REST profile
         const isChinazaAccount = activeId === 'CHI-7649-NG' || activeId === 'CHI-4591-NG';
         if (activeId && !isChinazaAccount) {
           let sqlUserRow: any = null;
-          try {
-            const uSql = `SELECT * FROM users WHERE UPPER(id)=UPPER('${activeId.replace(/'/g, "''")}') LIMIT 1`;
-            const uRes = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(uSql)}`);
-            const uData = await uRes.json().catch(() => null);
-            if (uData?.status === 'success' && Array.isArray(uData.data) && uData.data.length > 0) {
-              sqlUserRow =
-                uData.data.find(
-                  (r: any) =>
-                    String(r?.id || '').trim().toUpperCase() === activeId ||
-                    String(r?.username || '').trim().toUpperCase() === activeId
-                ) || null;
-            }
-          } catch {}
+          if (getAuthToken()) {
+            try {
+              const uRes = await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+                credentials: 'include',
+                headers: getAuthHeaders()
+              });
+              const uData = uRes.ok ? await uRes.json().catch(() => null) : null;
+              const accObj = uData?.user || uData?.account || uData;
+              if (accObj && typeof accObj === 'object' && !accObj.detail && accObj.status !== 'error') {
+                sqlUserRow = {
+                  ...accObj,
+                  avatar: accObj.avatar || accObj.avatar_url || accObj.avatarUrl || ''
+                };
+              }
+            } catch {}
+          }
 
           let myVault: any = null;
           try {
@@ -3912,56 +3924,6 @@ export function App() {
           if (lsRaw) lsLiveDir = JSON.parse(lsRaw) || {};
         } catch {}
 
-        // Sync all locally registered accounts (with their real email, phone, and 4-digit password) to backend SQLite
-        if (!isGuestMode && Array.isArray(regList)) {
-          for (const acc of regList) {
-            const accId = (acc?.secretId || acc?.frontendId || acc?.backendId || '').trim().toUpperCase();
-            if (accId && /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(accId)) {
-              const sName = (acc.fullName || 'Sovereign Operator').replace(/'/g, "''");
-              const sLoc = (acc.location || 'Sector Relay // Nigeria').replace(/'/g, "''");
-              const rawAccHead = acc.headline === 'CHIXUS Hardware & Grid Operator' ? '' : (acc.headline || '');
-              const sHead = rawAccHead.replace(/'/g, "''");
-              const realPhone = (acc.phoneNumber || acc.phone || '').trim();
-              const realEmail = (acc.email || '').trim();
-              const realPass = (acc.password || '').trim();
-              const sPhone = (realPhone || '+2340000000000').replace(/'/g, "''");
-              const sEmail = (realEmail || `${accId.toLowerCase()}@chixus.grid`).replace(/'/g, "''");
-              const sPass = (realPass || 'synced_node').replace(/'/g, "''");
-              const fallbackAccAv =
-                accId === 'CHI-7649-NG' || accId === 'CHI-4591-NG' ? chinazaAvatar : defaultBlankOperatorAvatar;
-              const lsCompactAv = lsLiveDir[accId]?.avatar;
-              const sAv = (
-                isRealCustomAvatar(lsCompactAv) && lsCompactAv.length < 2500
-                  ? lsCompactAv
-                  : isRealCustomAvatar(acc.avatarUrl) && acc.avatarUrl.length < 2500
-                  ? acc.avatarUrl
-                  : fallbackAccAv
-              ).replace(/'/g, "''");
-              const insAccSql = `INSERT OR IGNORE INTO users (id, username, full_name, location, phone, email, password_hash, headline, avatar, inspections, faults, accuracy) VALUES ('${accId}', '${accId}', '${sName}', '${sLoc}', '${sPhone}', '${sEmail}', '${sPass}', '${sHead}', '${sAv}', 0, 0, '0.0%')`;
-              await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insAccSql)}`).catch(() => {});
-              const updateFields: string[] = [];
-              if (realEmail && !realEmail.endsWith('@chixus.grid')) {
-                updateFields.push(`email='${realEmail.replace(/'/g, "''")}'`);
-              }
-              if (realPhone && realPhone !== '+2340000000000') {
-                updateFields.push(`phone='${realPhone.replace(/'/g, "''")}'`);
-              }
-              if (realPass && realPass !== 'synced_node') {
-                updateFields.push(`password_hash='${realPass.replace(/'/g, "''")}'`);
-              }
-              if (isRealCustomAvatar(lsCompactAv) && lsCompactAv.length < 2500) {
-                updateFields.push(`avatar='${lsCompactAv.replace(/'/g, "''")}'`);
-              } else if (isRealCustomAvatar(acc.avatarUrl) && acc.avatarUrl.length < 2500) {
-                updateFields.push(`avatar='${acc.avatarUrl.replace(/'/g, "''")}'`);
-              }
-              if (updateFields.length > 0) {
-                const updAccSql = `UPDATE users SET ${updateFields.join(', ')} WHERE UPPER(id)=UPPER('${accId}')`;
-                await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updAccSql)}`).catch(() => {});
-              }
-            }
-          }
-        }
-
         const activeId = getMyActiveNodeId();
         const profSecretId = String(currentUserProfile?.secretId || '').trim().toUpperCase();
         const lsSecretId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
@@ -3971,33 +3933,18 @@ export function App() {
           (!profSecretId || profSecretId === activeId) &&
           (!lsSecretId || lsSecretId === activeId);
 
-        // Build live operator lookup map across IndexedDB, local vaults, registered users, and SQLite
+        // Build live operator lookup map across IndexedDB, local vaults, registered users, and FastAPI REST endpoints
         const liveById: Record<string, { id: string; name: string; headline: string; location: string; avatar: string; summary: string; inspections: number; faults: number; accuracy: string; experiences?: ExperienceItem[] }> = {};
         const liveByName: Record<string, { id: string; name: string; headline: string; location: string; avatar: string; summary: string; inspections: number; faults: number; accuracy: string; experiences?: ExperienceItem[] }> = {};
 
-        if (isAccountStateAligned && activeId && /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(activeId)) {
-          const matchedAcc = Array.isArray(regList)
-            ? regList.find(
-                (u: any) =>
-                  (u.secretId && u.secretId.trim().toUpperCase() === activeId) ||
-                  (u.frontendId && u.frontendId.trim().toUpperCase() === activeId)
-              )
-            : null;
-          const realActivePhone = (savedProf?.phoneNumber || matchedAcc?.phoneNumber || '').trim();
-          const realActiveEmail = (savedProf?.email || matchedAcc?.email || '').trim();
-          const realActivePass = (savedProf?.password || matchedAcc?.password || '').trim();
-          const safeName = (userName || savedProf?.fullName || 'Sovereign Operator').replace(/'/g, "''");
-          const safeLoc = (userLocation || savedProf?.location || 'Sector Relay // Nigeria').replace(/'/g, "''");
+        const authToken = getAuthToken();
+        if (authToken && !isGuestMode && isAccountStateAligned && activeId && /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(activeId)) {
+          const safeName = (userName || savedProf?.fullName || 'Sovereign Operator').trim();
+          const safeLoc = (userLocation || savedProf?.location || 'Sector Relay // Nigeria').trim();
           const rawActiveHead =
             (userHeadline || savedProf?.headline || '') === 'CHIXUS Hardware & Grid Operator'
               ? ''
-              : (userHeadline || savedProf?.headline || '');
-          const safeHead = rawActiveHead.replace(/'/g, "''");
-          const safePhone = (realActivePhone || '+2340000000000').replace(/'/g, "''");
-          const safeEmail = (realActiveEmail || `${activeId.toLowerCase()}@chixus.grid`).replace(/'/g, "''");
-          const safePass = (realActivePass || 'synced_node').replace(/'/g, "''");
-          const fallbackActiveAv =
-            activeId === 'CHI-7649-NG' || activeId === 'CHI-4591-NG' ? chinazaAvatar : defaultBlankOperatorAvatar;
+              : (userHeadline || savedProf?.headline || '').trim();
 
           let activeCompactAv = lsLiveDir[activeId]?.avatar || '';
           if (isRealCustomAvatar(avatarUrl) && !isRealCustomAvatar(activeCompactAv)) {
@@ -4007,48 +3954,56 @@ export function App() {
               activeCompactAv = avatarUrl;
             }
           }
-          const safeAv = (
-            isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500
-              ? activeCompactAv
-              : fallbackActiveAv
-          ).replace(/'/g, "''");
-          const insp = Number(userInspectionsConducted) || 0;
-          const flt = Number(userFaultsIsolated) || 0;
-          const acc = (userAiScanAccuracy || '0.0%').replace(/'/g, "''");
 
-          const insertSql = `INSERT OR IGNORE INTO users (id, username, full_name, location, phone, email, password_hash, headline, avatar, inspections, faults, accuracy) VALUES ('${activeId}', '${activeId}', '${safeName}', '${safeLoc}', '${safePhone}', '${safeEmail}', '${safePass}', '${safeHead}', '${safeAv}', ${insp}, ${flt}, '${acc}')`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insertSql)}`).catch(() => {});
+          await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              full_name: safeName,
+              location: safeLoc,
+              headline: rawActiveHead,
+              ...(isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500 ? { avatar: activeCompactAv } : {})
+            })
+          }).catch(() => {});
 
-          const extraUpdates: string[] = [];
-          if (realActiveEmail && !realActiveEmail.endsWith('@chixus.grid')) {
-            extraUpdates.push(`email='${realActiveEmail.replace(/'/g, "''")}'`);
-          }
-          if (realActivePhone && realActivePhone !== '+2340000000000') {
-            extraUpdates.push(`phone='${realActivePhone.replace(/'/g, "''")}'`);
-          }
-          if (realActivePass && realActivePass !== 'synced_node') {
-            extraUpdates.push(`password_hash='${realActivePass.replace(/'/g, "''")}'`);
-          }
-          if (isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500) {
-            extraUpdates.push(`avatar='${activeCompactAv.replace(/'/g, "''")}'`);
-          }
-          const safeExpsJson = JSON.stringify(experiences || []).replace(/'/g, "''");
-          extraUpdates.push(`experiences='${safeExpsJson}'`);
-          const extraSql = extraUpdates.length > 0 ? `, ${extraUpdates.join(', ')}` : '';
-          const updateSql = `UPDATE users SET full_name='${safeName}', location='${safeLoc}', headline='${safeHead}', inspections=${insp}, faults=${flt}, accuracy='${acc}'${extraSql} WHERE UPPER(id)=UPPER('${activeId}')`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updateSql)}`).catch(() => {});
-
-          // Also keep all backend posts for this operator ID synchronized with the current name & headline
-          const syncMyBackendPostsSql = `UPDATE posts SET author_name='${safeName}', author_headline='${safeHead}', author_location='${safeLoc}' WHERE UPPER(author_id)=UPPER('${activeId}')`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(syncMyBackendPostsSql)}`).catch(() => {});
+          await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+            method: 'PUT',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              headline: rawActiveHead,
+              summary: executiveSummary || savedProf?.summary || '',
+              location: safeLoc,
+              ...(isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500 ? { avatarUrl: activeCompactAv } : {})
+            })
+          }).catch(() => {});
         }
 
-        // Fetch all users from backend SQLite and combine with local IndexedDB / vault avatars so other accounts see profile & photo changes live
-        const allUsersRes = await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent('SELECT * FROM users')}`
-        ).catch(() => null);
-        const allUsersData = allUsersRes ? await allUsersRes.json().catch(() => null) : null;
-        const dbUserRows: any[] = allUsersData?.status === 'success' && Array.isArray(allUsersData.data) ? allUsersData.data : [];
+        // Fetch directory operators from authenticated REST endpoint (/api/users)
+        let dbUserRows: any[] = [];
+        if (authToken) {
+          const allUsersRes = await fetch(API_ENDPOINTS.USERS_LIST(), {
+            credentials: 'include',
+            headers: getAuthHeaders()
+          }).catch(() => null);
+          const allUsersData = allUsersRes && allUsersRes.ok ? await allUsersRes.json().catch(() => null) : null;
+          const rawRows: any[] = Array.isArray(allUsersData)
+            ? allUsersData
+            : Array.isArray(allUsersData?.users)
+            ? allUsersData.users
+            : Array.isArray(allUsersData?.operators)
+            ? allUsersData.operators
+            : Array.isArray(allUsersData?.data)
+            ? allUsersData.data
+            : [];
+          dbUserRows = rawRows.map((r: any) => ({
+            ...r,
+            id: String(r?.chixus_id || r?.operator_id || r?.operator_key || r?.id || r?.username || '').trim().toUpperCase(),
+            full_name: r?.full_name || r?.name || '',
+            avatar: r?.avatar || r?.avatar_url || r?.avatarUrl || ''
+          }));
+        }
 
         // Collect all unique operator IDs from DB, registered users, and live avatar directories
         const allPeerIds = new Set<string>();
@@ -5591,13 +5546,44 @@ export function App() {
     return isMatchOp || isMatchName;
   };
 
-  // Live Presence & Real Message Receipt Synchronization with Backend (/api/presence/* & /api/messages/receipts)
+  // Live Presence Synchronization with Backend (/api/presence/*)
   useEffect(() => {
     if (isGuestMode || onboardStage !== 'main_app') return;
     let timer: any = null;
     let isCancelled = false;
 
-    const statusRank = (s?: 'sent' | 'delivered' | 'read') => (s === 'read' ? 3 : s === 'delivered' ? 2 : 1);
+    const extractOnlineLists = (payload: any): { ids: string[]; names: string[] } => {
+      const ids = new Set<string>();
+      const names = new Set<string>();
+      if (Array.isArray(payload?.onlineOperators)) {
+        payload.onlineOperators.forEach((v: any) => {
+          if (typeof v === 'string' && v.trim()) ids.add(v.trim().toUpperCase());
+        });
+      }
+      if (Array.isArray(payload?.onlineNames)) {
+        payload.onlineNames.forEach((v: any) => {
+          if (typeof v === 'string' && v.trim()) names.add(v.trim());
+        });
+      }
+      const userEntries = Array.isArray(payload?.online_users)
+        ? payload.online_users
+        : Array.isArray(payload?.users)
+        ? payload.users
+        : [];
+      for (const entry of userEntries) {
+        if (typeof entry === 'string') {
+          if (entry.trim()) ids.add(entry.trim().toUpperCase());
+        } else if (entry && typeof entry === 'object') {
+          const opId = String(entry.operator_id || entry.operatorId || entry.chixus_id || entry.id || entry.username || '')
+            .trim()
+            .toUpperCase();
+          const opName = String(entry.full_name || entry.fullName || entry.name || '').trim();
+          if (opId) ids.add(opId);
+          if (opName) names.add(opName);
+        }
+      }
+      return { ids: Array.from(ids), names: Array.from(names) };
+    };
 
     const syncPresence = async () => {
       try {
@@ -5618,8 +5604,10 @@ export function App() {
 
         if (heartbeatRes && heartbeatRes.ok) {
           const hbData = await heartbeatRes.json().catch(() => null);
-          if (!isCancelled && hbData && Array.isArray(hbData.onlineOperators)) {
-            setLiveOnlineOperators(hbData.onlineOperators);
+          if (!isCancelled && hbData) {
+            const parsedHb = extractOnlineLists(hbData);
+            if (parsedHb.ids.length > 0) setLiveOnlineOperators(parsedHb.ids);
+            if (parsedHb.names.length > 0) setLiveOnlineNames(parsedHb.names);
           }
         }
 
@@ -5630,41 +5618,11 @@ export function App() {
         if (onlineRes && onlineRes.ok) {
           const oData = await onlineRes.json().catch(() => null);
           if (!isCancelled && oData) {
-            if (Array.isArray(oData.onlineOperators)) {
-              setLiveOnlineOperators(oData.onlineOperators);
+            const parsedOnline = extractOnlineLists(oData);
+            setLiveOnlineOperators(parsedOnline.ids);
+            if (parsedOnline.names.length > 0 || Array.isArray(oData.online_users) || Array.isArray(oData.users)) {
+              setLiveOnlineNames(parsedOnline.names);
             }
-            if (Array.isArray(oData.onlineNames)) {
-              setLiveOnlineNames(oData.onlineNames);
-            }
-          }
-        }
-
-        const receiptRes = await fetch(
-          `${getBackendBaseUrl()}/api/messages/receipts?operatorId=${encodeURIComponent(myOpId)}`,
-          { credentials: 'include', headers: getAuthHeaders() }
-        ).catch(() => null);
-        if (receiptRes && receiptRes.ok) {
-          const rData = await receiptRes.json().catch(() => null);
-          const receiptsMap = (rData && rData.receipts) || {};
-          if (!isCancelled && receiptsMap && typeof receiptsMap === 'object') {
-            setChatMessages((prev) => {
-              let changed = false;
-              const next = prev.map((m) => {
-                if (m.sender !== 'me') return m;
-                const serverRec = receiptsMap[m.id];
-                const serverStatus = (typeof serverRec === 'string' ? serverRec : serverRec?.status) as
-                  | 'sent'
-                  | 'delivered'
-                  | 'read'
-                  | undefined;
-                if (serverStatus && statusRank(serverStatus) > statusRank(m.deliveryStatus)) {
-                  changed = true;
-                  return { ...m, deliveryStatus: serverStatus };
-                }
-                return m;
-              });
-              return changed ? next : prev;
-            });
           }
         }
       } catch {}
@@ -5679,12 +5637,11 @@ export function App() {
     };
   }, [onboardStage, isGuestMode, userName, currentUserProfile?.secretId, presenceVisibility]);
 
-  // Mark messages in the active chat conversation as read (WhatsApp-style: only when receiver actually opens the chat)
+  // Mark messages in the active chat conversation as read locally when opened
   useEffect(() => {
-    if (isGuestMode || !isChatOpen || !activeContactId) return;
+    if (isGuestMode || !isChatOpen || !activeContactId || !readReceiptsEnabled) return;
 
     if (activeContactId === CHIXUS_AI_BOT_ID) {
-      if (!readReceiptsEnabled) return;
       setChatMessages((prev) => {
         let changed = false;
         const next = prev.map((m) => {
@@ -5696,30 +5653,8 @@ export function App() {
         });
         return changed ? next : prev;
       });
-      return;
     }
-
-    const myOpId = getMyActiveNodeId() || currentUserProfile?.secretId || '';
-    const peer = contacts.find((c) => c.id === activeContactId);
-    let cleanPeerId = '';
-    if (activeContactId.startsWith('c-CHI-')) {
-      cleanPeerId = activeContactId.slice(2).trim().toUpperCase();
-    } else if (peer && peerProfiles[peer.name]?.verifiedId) {
-      cleanPeerId = String(peerProfiles[peer.name].verifiedId).trim().toUpperCase();
-    }
-    if (myOpId && cleanPeerId) {
-      fetch(`${getBackendBaseUrl()}/api/messages/mark-read`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          readerId: myOpId,
-          peerId: cleanPeerId,
-          readReceiptsEnabled
-        })
-      }).catch(() => {});
-    }
-  }, [isGuestMode, isChatOpen, activeContactId, readReceiptsEnabled, contacts, chatMessages.length]);
+  }, [isGuestMode, isChatOpen, activeContactId, readReceiptsEnabled, chatMessages.length]);
 
   // Always ensure CHIXUS AI avatar in contacts is synchronized to current official CHIXUS_AI_BOT_AVATAR
   useEffect(() => {
@@ -6095,14 +6030,23 @@ export function App() {
       } catch {}
     }
 
-    // Also query SQLite backend for authoritative profile data
+    // Also query REST backend for authoritative profile data when authenticated
     let sqlRow: any = null;
     try {
-      const sqlQ = `SELECT * FROM users WHERE TRIM(UPPER(id))=UPPER('${cleanId.replace(/'/g, "''")}') OR TRIM(UPPER(username))=UPPER('${cleanId.replace(/'/g, "''")}') LIMIT 1`;
-      const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(sqlQ)}`);
-      const data = await res.json().catch(() => null);
-      if (res.ok && data && data.status === 'success' && Array.isArray(data.data) && data.data.length > 0) {
-        sqlRow = data.data[0];
+      const endpoint = getAuthToken() ? API_ENDPOINTS.ACCOUNT_ME() : API_ENDPOINTS.USER_PROFILE(cleanId);
+      const res = await fetch(endpoint, {
+        credentials: 'include',
+        headers: getAuthHeaders()
+      });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      const candidate = data?.user || data?.profile || data?.account || data;
+      if (candidate && typeof candidate === 'object' && candidate.status !== 'error' && !candidate.detail) {
+        sqlRow = {
+          ...candidate,
+          avatar: candidate.avatar || candidate.avatar_url || candidate.avatarUrl || '',
+          cover: candidate.cover || candidate.cover_url || candidate.coverUrl || '',
+          full_name: candidate.full_name || candidate.fullname || candidate.name || ''
+        };
       }
     } catch {}
 
@@ -6409,31 +6353,38 @@ export function App() {
       }
     } catch {}
 
-    // Query Backend SQLite users table with a fast 1200ms timeout so slow connections never stall profile opening
+    // Query Backend REST user profile / search endpoint with a fast 1200ms timeout
     let sqlRow: any = null;
     try {
-      if (cleanTargetId || cleanTargetName) {
-        const whereClause = cleanTargetId
-          ? `TRIM(UPPER(id))=UPPER('${cleanTargetId.replace(/'/g, "''")}') OR TRIM(UPPER(username))=UPPER('${cleanTargetId.replace(/'/g, "''")}')`
-          : `LOWER(TRIM(full_name))=LOWER('${cleanTargetName.replace(/'/g, "''")}')`;
-        const sqlQuery = `SELECT * FROM users WHERE ${whereClause} LIMIT 1`;
+      const lookupKey = cleanTargetId || targetName?.trim() || '';
+      if (lookupKey) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timeoutId = controller ? window.setTimeout(() => controller.abort(), 1200) : null;
-        const sqlRes = await fetch(
-          `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(sqlQuery)}`,
-          controller ? { signal: controller.signal } : undefined
+        const res = await fetch(
+          cleanTargetId ? API_ENDPOINTS.USER_PROFILE(cleanTargetId) : API_ENDPOINTS.USER_SEARCH(lookupKey),
+          {
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            ...(controller ? { signal: controller.signal } : {})
+          }
         );
         if (timeoutId !== null) window.clearTimeout(timeoutId);
-        const sqlData = await sqlRes.json().catch(() => null);
-        if (sqlRes.ok && sqlData && sqlData.status === 'success' && Array.isArray(sqlData.data) && sqlData.data.length > 0) {
-          sqlRow =
-            sqlData.data.find((row: any) => {
-              const rId = String(row?.id || '').trim().toUpperCase();
-              const rUser = String(row?.username || '').trim().toUpperCase();
-              const rName = String(row?.full_name || row?.name || '').trim().toLowerCase();
-              if (cleanTargetId) return rId === cleanTargetId || rUser === cleanTargetId;
-              return Boolean(cleanTargetName && rName === cleanTargetName);
-            }) || null;
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        const candidate = data?.user || data?.profile || data?.data?.[0] || data;
+        if (candidate && typeof candidate === 'object' && candidate.status !== 'error' && !candidate.detail) {
+          const rId = String(candidate.chixus_id || candidate.operator_id || candidate.operator_key || candidate.id || candidate.username || '')
+            .trim()
+            .toUpperCase();
+          const rName = String(candidate.full_name || candidate.name || '').trim().toLowerCase();
+          if ((cleanTargetId && rId === cleanTargetId) || (!cleanTargetId && cleanTargetName && rName === cleanTargetName)) {
+            sqlRow = {
+              ...candidate,
+              id: rId || candidate.id,
+              full_name: candidate.full_name || candidate.name || '',
+              avatar: candidate.avatar || candidate.avatar_url || candidate.avatarUrl || '',
+              cover: candidate.cover || candidate.cover_url || candidate.coverUrl || ''
+            };
+          }
         }
       }
     } catch {}
@@ -6967,13 +6918,8 @@ export function App() {
     }
 
     try {
-      let res: Response;
       const reqHeaders = getAuthHeaders();
-      try {
-        res = await fetch(API_ENDPOINTS.USER_SEARCH(query), { headers: reqHeaders });
-      } catch {
-        res = await fetch(`/api/users/search?id=${encodeURIComponent(query)}`, { headers: reqHeaders });
-      }
+      const res = await fetch(API_ENDPOINTS.USER_SEARCH(query), { headers: reqHeaders });
 
       if (res.status === 200) {
         const data = await res.json();
@@ -7022,24 +6968,7 @@ export function App() {
     }
   };
 
-  // Ensure SQLite tables exist for cross-account connection requests, notifications, direct messages, endorsements, and post likes
-  const ensureBackendInteractionTables = async () => {
-    try {
-      const ddl = [
-        `ALTER TABLE users ADD COLUMN experiences TEXT`,
-        `CREATE TABLE IF NOT EXISTS chixus_connection_requests (id TEXT PRIMARY KEY, from_id TEXT, from_name TEXT, from_role TEXT, from_location TEXT, from_avatar TEXT, to_id TEXT, to_name TEXT, status TEXT, created_at INTEGER)`,
-        `CREATE TABLE IF NOT EXISTS chixus_notifications (id TEXT PRIMARY KEY, to_id TEXT, to_name TEXT, from_id TEXT, from_name TEXT, from_avatar TEXT, from_role TEXT, from_location TEXT, type TEXT, title TEXT, detail TEXT, created_at INTEGER)`,
-        `CREATE TABLE IF NOT EXISTS chixus_direct_messages (id TEXT PRIMARY KEY, from_id TEXT, from_name TEXT, from_avatar TEXT, to_id TEXT, to_name TEXT, text TEXT, created_at INTEGER)`,
-        `CREATE TABLE IF NOT EXISTS chixus_endorsements (id TEXT PRIMARY KEY, to_id TEXT, to_name TEXT, from_id TEXT, from_name TEXT, from_avatar TEXT, from_badge TEXT, role_topic TEXT, responsibility TEXT, comment TEXT, created_at INTEGER)`,
-        `CREATE TABLE IF NOT EXISTS chixus_post_likes (post_id TEXT, user_id TEXT, created_at INTEGER, PRIMARY KEY (post_id, user_id))`
-      ];
-      for (const q of ddl) {
-        await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(q)}`).catch(() => {});
-      }
-    } catch {}
-  };
-
-  // Dispatch a real cross-account connection request + notification to IndexedDB (localforage), localStorage, & SQLite
+  // Dispatch a real cross-account connection request + notification to IndexedDB (localforage), localStorage, & FastAPI REST API
   const handleSendLinkRequest = async (targetName: string, explicitTargetId?: string) => {
     if (!requireAuthForAction('feed', 'connect_peer')) return;
     sound.playSuccess();
@@ -7176,20 +7105,40 @@ export function App() {
       safeSetLocalStorage('chixus_global_notifications_v2', JSON.stringify([compactNotifObj]));
     }
 
-    // 3. Persist in Backend SQLite tables (chixus_connection_requests & chixus_notifications) with compact URLs
-    try {
-      await ensureBackendInteractionTables();
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
-      const safeAvSql = myAv.length < 1500 ? esc(myAv) : '';
-      const delOldSql = `DELETE FROM chixus_connection_requests WHERE UPPER(from_id)=UPPER('${esc(myId)}') AND (UPPER(to_id)=UPPER('${esc(targetId)}') OR LOWER(to_name)=LOWER('${esc(targetName)}'))`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(delOldSql)}`).catch(() => {});
+    // 3. Persist in Backend FastAPI REST endpoints (/api/connections/request & /api/notifications)
+    if (getAuthToken()) {
+      try {
+        const safeAvPayload = myAv.length < 1500 ? myAv : undefined;
+        await fetch(API_ENDPOINTS.CONNECTIONS_REQUEST(), {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            sender_node_id: myId,
+            receiver_node_id: targetId || targetName
+          })
+        }).catch(() => {});
 
-      const insertReqSql = `INSERT OR REPLACE INTO chixus_connection_requests (id, from_id, from_name, from_role, from_location, from_avatar, to_id, to_name, status, created_at) VALUES ('${esc(reqId)}', '${esc(myId)}', '${esc(myName)}', '${esc(myRole)}', '${esc(myLoc)}', '${safeAvSql}', '${esc(targetId)}', '${esc(targetName)}', 'pending', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insertReqSql)}`).catch(() => {});
-
-      const insertNotifSql = `INSERT OR REPLACE INTO chixus_notifications (id, to_id, to_name, from_id, from_name, from_avatar, from_role, from_location, type, title, detail, created_at) VALUES ('${esc(notifId)}', '${esc(targetId)}', '${esc(targetName)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(myRole)}', '${esc(myLoc)}', 'connection_request', '${esc(`🔗 Connection Request from ${myName} (${myId})`)}', '${esc(`${myName} (${myId}) sent you a connection request. Tap to view their profile, accept their request, or message them.`)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insertNotifSql)}`).catch(() => {});
-    } catch {}
+        if (targetId) {
+          await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              to_id: targetId,
+              from_id: myId,
+              from_name: myName,
+              from_avatar: safeAvPayload,
+              type: 'connection_request',
+              category: 'connection_request',
+              title: `🔗 Connection Request from ${myName} (${myId})`,
+              detail: `${myName} (${myId}) sent you a connection request. Tap to view their profile, accept their request, or message them.`,
+              body: `${myName} (${myId}) sent you a connection request.`
+            })
+          }).catch(() => {});
+        }
+      } catch {}
+    }
   };
 
   // 🤝 Two-Way Connection Handshake Acceptance (Notifies the sender & enables mutual messaging)
@@ -7385,17 +7334,60 @@ export function App() {
       );
     }
 
-    // 3. Update SQLite chixus_connection_requests and insert acceptance notification into chixus_notifications
-    try {
-      await ensureBackendInteractionTables();
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
-      const safeAvSql = myAv.length < 1500 ? esc(myAv) : '';
-      const updSql = `UPDATE chixus_connection_requests SET status='accepted' WHERE id='${esc(req.id)}' OR UPPER(from_id)=UPPER('${esc(senderId)}') OR LOWER(from_name)=LOWER('${esc(req.name)}')`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updSql)}`).catch(() => {});
-
-      const insNotifSql = `INSERT OR REPLACE INTO chixus_notifications (id, to_id, to_name, from_id, from_name, from_avatar, from_role, from_location, type, title, detail, created_at) VALUES ('${esc(acceptNotifId)}', '${esc(senderId)}', '${esc(req.name)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(myRole)}', '${esc(myLoc)}', 'connection_accepted', '${esc(`✅ ${myName} (${myId}) accepted your connection request!`)}', '${esc(`Your operator node is now linked with ${myName} (${myId}). Tap to open their profile dossier or send them a message.`)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
-    } catch {}
+    // 3. Update backend FastAPI connection status & dispatch acceptance notification
+    if (getAuthToken()) {
+      try {
+        const safeAvPayload = myAv.length < 1500 ? myAv : undefined;
+        let numericReqId = /^\d+$/.test(String(req.id)) ? String(req.id) : '';
+        if (!numericReqId && senderId) {
+          const listRes = await fetch(API_ENDPOINTS.CONNECTIONS_ALL(), {
+            credentials: 'include',
+            headers: getAuthHeaders()
+          }).catch(() => null);
+          const listData = listRes && listRes.ok ? await listRes.json().catch(() => null) : null;
+          const reqRows: any[] = Array.isArray(listData)
+            ? listData
+            : Array.isArray(listData?.connections)
+            ? listData.connections
+            : Array.isArray(listData?.requests)
+            ? listData.requests
+            : Array.isArray(listData?.data)
+            ? listData.data
+            : [];
+          const matchRow = reqRows.find((r: any) => {
+            const fId = String(r?.sender_node_id || r?.from_id || '').trim().toUpperCase();
+            return /^\d+$/.test(String(r?.id)) && fId === senderId;
+          });
+          if (matchRow) numericReqId = String(matchRow.id);
+        }
+        if (numericReqId) {
+          await fetch(API_ENDPOINTS.CONNECTIONS_STATUS(numericReqId), {
+            method: 'PUT',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ status: 'accepted' })
+          }).catch(() => {});
+        }
+        if (senderId) {
+          await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              to_id: senderId,
+              from_id: myId,
+              from_name: myName,
+              from_avatar: safeAvPayload,
+              type: 'connection_accepted',
+              category: 'connection_accepted',
+              title: `✅ ${myName} (${myId}) accepted your connection request!`,
+              detail: `Your operator node is now linked with ${myName} (${myId}). Tap to open their profile dossier or send them a message.`,
+              body: `Your operator node is now linked with ${myName} (${myId}).`
+            })
+          }).catch(() => {});
+        }
+      } catch {}
+    }
 
     triggerToast(`🤝 Connection request from ${req.name} accepted! ${req.name} has been notified.`);
   };
@@ -7417,9 +7409,14 @@ export function App() {
           safeSetLocalStorage('chixus_global_connection_requests_v2', JSON.stringify(updated));
         }
       }
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
-      const updSql = `UPDATE chixus_connection_requests SET status='declined' WHERE id='${esc(reqId)}'`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updSql)}`).catch(() => {});
+      if (getAuthToken() && /^\d+$/.test(String(reqId))) {
+        await fetch(API_ENDPOINTS.CONNECTIONS_STATUS(reqId), {
+          method: 'PUT',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ status: 'declined' })
+        }).catch(() => {});
+      }
     } catch {}
     triggerToast(`Connection request from ${reqName} declined.`);
   };
@@ -7554,25 +7551,12 @@ export function App() {
         )
       );
 
-      await ensureBackendInteractionTables();
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
-      const safeAvSql = compactAv.length < 1500 ? esc(compactAv) : '';
-      const insDmSql = `INSERT OR REPLACE INTO chixus_direct_messages (id, from_id, from_name, from_avatar, to_id, to_name, text, created_at) VALUES ('${esc(msgId)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(cleanTargetId)}', '${esc(targetName)}', '${esc(cleanMsg)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insDmSql)}`).catch(() => {});
-
-      const insNotifSql = `INSERT OR REPLACE INTO chixus_notifications (id, to_id, to_name, from_id, from_name, from_avatar, from_role, from_location, type, title, detail, created_at) VALUES ('${esc(notifId)}', '${esc(cleanTargetId)}', '${esc(targetName)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(userHeadline || 'Sovereign Grid Operator')}', '${esc(userLocation || 'Sector Relay // Nigeria')}', 'direct_message', '${esc(`💬 New Message from ${myName} (${myId})`)}', '${esc(`"${cleanMsg}" — Tap to open ${myName}'s profile & reply in the Message tab.`)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
-
-      if (myId && cleanTargetId) {
+      if (myId && cleanTargetId && getAuthToken()) {
         const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
           method: 'POST',
           credentials: 'include',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            messageId: msgId,
-            senderId: myId,
-            recipientId: cleanTargetId,
-            recipientName: targetName,
             sender_username: myId,
             recipient_node_id: cleanTargetId,
             message_body: cleanMsg
@@ -7585,6 +7569,22 @@ export function App() {
             prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
           );
         }
+        await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            to_id: cleanTargetId,
+            from_id: myId,
+            from_name: myName,
+            from_avatar: compactAv || undefined,
+            type: 'direct_message',
+            category: 'direct_message',
+            title: `💬 New Message from ${myName} (${myId})`,
+            detail: `"${cleanMsg}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
+            body: cleanMsg
+          })
+        }).catch(() => {});
       }
     } catch {}
 
@@ -7673,25 +7673,43 @@ export function App() {
           }
         } catch {}
 
-        try {
-          const escId = myId.replace(/'/g, "''");
-          const escName = myCleanName.replace(/'/g, "''");
-          const reqSql = `SELECT * FROM chixus_connection_requests WHERE UPPER(to_id)=UPPER('${escId}') OR UPPER(from_id)=UPPER('${escId}') OR ( '${escName}' != '' AND LOWER(to_name)=LOWER('${escName}') ) ORDER BY created_at DESC LIMIT 80`;
-          const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(reqSql)}`);
-          const data = await res.json().catch(() => null);
-          if (res.ok && data && data.status === 'success' && Array.isArray(data.data)) {
-            for (const r of data.data) {
-              if (r && r.id) {
-                const existing = reqMap.get(String(r.id));
-                reqMap.set(String(r.id), {
-                  ...(existing || {}),
-                  ...r,
-                  from_avatar: isRealCustomAvatar(existing?.from_avatar) ? existing.from_avatar : r.from_avatar
-                });
-              }
+        if (getAuthToken()) {
+          try {
+            const res = await fetch(API_ENDPOINTS.CONNECTIONS_ALL(), {
+              credentials: 'include',
+              headers: getAuthHeaders()
+            });
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            const rows: any[] = Array.isArray(data)
+              ? data
+              : Array.isArray(data?.connections)
+              ? data.connections
+              : Array.isArray(data?.requests)
+              ? data.requests
+              : Array.isArray(data?.data)
+              ? data.data
+              : [];
+            for (const r of rows) {
+              if (!r) continue;
+              const normalizedReq = {
+                ...r,
+                id: r.id ?? `conn-${r.sender_node_id || r.from_id}-${r.receiver_node_id || r.to_id}`,
+                from_id: r.from_id || r.sender_node_id || r.sender_id || '',
+                to_id: r.to_id || r.receiver_node_id || r.receiver_id || '',
+                from_name: r.from_name || r.sender_name || r.from_id || r.sender_node_id || '',
+                to_name: r.to_name || r.receiver_name || r.to_id || r.receiver_node_id || '',
+                created_at: Number(r.created_at || r.createdAt) || Date.now()
+              };
+              const reqKey = String(normalizedReq.id);
+              const existing = reqMap.get(reqKey);
+              reqMap.set(reqKey, {
+                ...(existing || {}),
+                ...normalizedReq,
+                from_avatar: isRealCustomAvatar(existing?.from_avatar) ? existing.from_avatar : normalizedReq.from_avatar
+              });
             }
-          }
-        } catch {}
+          } catch {}
+        }
 
         if (!isMounted) return;
         const allRequests = Array.from(reqMap.values());
@@ -7845,64 +7863,47 @@ export function App() {
           }
         } catch {}
 
-        // Fetch backend REST notifications (/api/notifications) so welcome & system alerts sent by backend appear immediately
-        try {
-          const notifRestRes = await fetch(API_ENDPOINTS.NOTIFICATIONS(myId), {
-            headers: getAuthHeaders(),
-            cache: 'no-store'
-          });
-          const notifRestData = await notifRestRes.json().catch(() => null);
-          const restItems: any[] = Array.isArray(notifRestData)
-            ? notifRestData
-            : Array.isArray(notifRestData?.notifications)
-            ? notifRestData.notifications
-            : Array.isArray(notifRestData?.data)
-            ? notifRestData.data
-            : [];
-          for (const rawItem of restItems) {
-            if (!rawItem) continue;
-            const rawTitle = String(rawItem.title || '').trim();
-            const rawDetail = String(rawItem.detail || rawItem.message || rawItem.body || '').trim();
-            if (!rawTitle && !rawDetail) continue;
-            const nId = String(rawItem.id || `rest-notif-${rawItem.type || 'alert'}-${rawItem.created_at || Date.now()}`);
-            const normalizedRestItem = {
-              ...rawItem,
-              id: nId,
-              to_id: rawItem.to_id || rawItem.operator_id || myId,
-              to_name: rawItem.to_name || userName,
-              from_id: rawItem.from_id || rawItem.sender_id || 'SYSTEM',
-              from_name: rawItem.from_name || rawItem.sender_name || 'CHIXUS',
-              from_avatar: rawItem.from_avatar || rawItem.sender_avatar || metallicLogo,
-              type: rawItem.type || rawItem.actionType || 'announcement',
-              title: rawTitle || rawDetail,
-              detail: rawDetail,
-              created_at: Number(rawItem.created_at || rawItem.createdAt) || Date.now(),
-              read: Boolean(rawItem.read)
-            };
-            const existing = notifMap.get(nId);
-            notifMap.set(nId, { ...(existing || {}), ...normalizedRestItem });
-          }
-        } catch {}
-
-        try {
-          const escId = myId.replace(/'/g, "''");
-          const escName = myCleanName.replace(/'/g, "''");
-          const notifSql = `SELECT * FROM chixus_notifications WHERE UPPER(to_id)=UPPER('${escId}') OR UPPER(to_id) IN ('*', 'ALL', 'BROADCAST') OR ( '${escName}' != '' AND LOWER(to_name)=LOWER('${escName}') ) ORDER BY created_at DESC LIMIT 60`;
-          const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(notifSql)}`);
-          const data = await res.json().catch(() => null);
-          if (res.ok && data && data.status === 'success' && Array.isArray(data.data)) {
-            for (const n of data.data) {
-              if (n && n.id) {
-                const existing = notifMap.get(String(n.id));
-                notifMap.set(String(n.id), {
-                  ...(existing || {}),
-                  ...n,
-                  from_avatar: isRealCustomAvatar(existing?.from_avatar) ? existing.from_avatar : n.from_avatar
-                });
-              }
+        // Fetch backend REST notifications (/api/notifications) when authenticated
+        if (getAuthToken()) {
+          try {
+            const notifRestRes = await fetch(API_ENDPOINTS.NOTIFICATIONS(myId), {
+              credentials: 'include',
+              headers: getAuthHeaders(),
+              cache: 'no-store'
+            });
+            const notifRestData = notifRestRes.ok ? await notifRestRes.json().catch(() => null) : null;
+            const restItems: any[] = Array.isArray(notifRestData)
+              ? notifRestData
+              : Array.isArray(notifRestData?.notifications)
+              ? notifRestData.notifications
+              : Array.isArray(notifRestData?.data)
+              ? notifRestData.data
+              : [];
+            for (const rawItem of restItems) {
+              if (!rawItem) continue;
+              const rawTitle = String(rawItem.title || '').trim();
+              const rawDetail = String(rawItem.detail || rawItem.message || rawItem.body || '').trim();
+              if (!rawTitle && !rawDetail) continue;
+              const nId = String(rawItem.id || `rest-notif-${rawItem.type || 'alert'}-${rawItem.created_at || Date.now()}`);
+              const normalizedRestItem = {
+                ...rawItem,
+                id: nId,
+                to_id: rawItem.to_id || rawItem.operator_id || myId,
+                to_name: rawItem.to_name || userName,
+                from_id: rawItem.from_id || rawItem.sender_id || 'SYSTEM',
+                from_name: rawItem.from_name || rawItem.sender_name || 'CHIXUS',
+                from_avatar: rawItem.from_avatar || rawItem.sender_avatar || metallicLogo,
+                type: rawItem.type || rawItem.actionType || 'announcement',
+                title: rawTitle || rawDetail,
+                detail: rawDetail,
+                created_at: Number(rawItem.created_at || rawItem.createdAt) || Date.now(),
+                read: Boolean(rawItem.read)
+              };
+              const existing = notifMap.get(nId);
+              notifMap.set(nId, { ...(existing || {}), ...normalizedRestItem });
             }
-          }
-        } catch {}
+          } catch {}
+        }
 
         // Also synthesize notification entries for any pendingIncoming connection request or accepted connection if not already in notifMap
         for (const reqItem of formattedIncoming) {
@@ -8080,17 +8081,38 @@ export function App() {
           }
         } catch {}
 
-        try {
-          const escId = myId.replace(/'/g, "''");
-          const dmSql = `SELECT * FROM chixus_direct_messages WHERE UPPER(to_id)=UPPER('${escId}') OR UPPER(from_id)=UPPER('${escId}') ORDER BY created_at ASC LIMIT 120`;
-          const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(dmSql)}`);
-          const data = await res.json().catch(() => null);
-          if (res.ok && data && data.status === 'success' && Array.isArray(data.data)) {
-            for (const m of data.data) {
-              if (m && m.id && !dmMap.has(String(m.id))) dmMap.set(String(m.id), m);
+        if (getAuthToken()) {
+          try {
+            const res = await fetch(API_ENDPOINTS.MESSAGES_HISTORY(), {
+              credentials: 'include',
+              headers: getAuthHeaders()
+            });
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            const historyRows: any[] = Array.isArray(data)
+              ? data
+              : Array.isArray(data?.messages)
+              ? data.messages
+              : Array.isArray(data?.history)
+              ? data.history
+              : Array.isArray(data?.data)
+              ? data.data
+              : [];
+            for (const m of historyRows) {
+              if (!m) continue;
+              const normalizedDm = {
+                ...m,
+                id: String(m.id || `hist-${m.created_at || Date.now()}-${m.sender_username || m.from_id || 'op'}`),
+                from_id: m.from_id || m.sender_id || m.sender_username || '',
+                to_id: m.to_id || m.recipient_id || m.recipient_node_id || '',
+                from_name: m.from_name || m.sender_name || m.sender_username || m.from_id || '',
+                to_name: m.to_name || m.recipient_name || m.recipient_node_id || m.to_id || '',
+                text: m.text || m.message_body || m.message || '',
+                created_at: Number(m.created_at || m.createdAt) || Date.now()
+              };
+              if (!dmMap.has(normalizedDm.id)) dmMap.set(normalizedDm.id, normalizedDm);
             }
-          }
-        } catch {}
+          } catch {}
+        }
 
         const allDms = Array.from(dmMap.values()).sort(
           (a: any, b: any) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0)
@@ -8211,16 +8233,7 @@ export function App() {
           }
         } catch {}
 
-        try {
-          const endSql = `SELECT * FROM chixus_endorsements ORDER BY created_at DESC LIMIT 150`;
-          const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(endSql)}`);
-          const data = await res.json().catch(() => null);
-          if (res.ok && data && data.status === 'success' && Array.isArray(data.data)) {
-            for (const en of data.data) {
-              if (en && en.id && !endMap.has(String(en.id))) endMap.set(String(en.id), en);
-            }
-          }
-        } catch {}
+        // Public peer endorsements merged from IndexedDB + localStorage above
 
         if (endMap.size > 0 && isMounted) {
           const allGlobalEnds = Array.from(endMap.values()).sort(
@@ -8750,14 +8763,24 @@ export function App() {
         )
       );
 
-      await ensureBackendInteractionTables();
-      const esc = (s: string) => String(s || '').replace(/'/g, "''");
-      const safeAvSql = compactAv.length < 1500 ? esc(compactAv) : '';
-      const insEndSql = `INSERT OR REPLACE INTO chixus_endorsements (id, to_id, to_name, from_id, from_name, from_avatar, from_badge, role_topic, responsibility, comment, created_at) VALUES ('${esc(endId)}', '${esc(targetId)}', '${esc(targetName)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(endorsementItem.badge || '')}', '${esc(endorsementItem.roleOrTopic || '')}', '${esc(endorsementItem.responsibility || '')}', '${esc(endorsementItem.comment)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insEndSql)}`).catch(() => {});
-
-      const insNotifSql = `INSERT OR REPLACE INTO chixus_notifications (id, to_id, to_name, from_id, from_name, from_avatar, from_role, from_location, type, title, detail, created_at) VALUES ('${esc(notifId)}', '${esc(targetId)}', '${esc(targetName)}', '${esc(myId)}', '${esc(myName)}', '${safeAvSql}', '${esc(userHeadline || 'Verified Operator')}', '${esc(userLocation || 'Sector Relay // Nigeria')}', 'endorsement', '${esc(fullEndNotif.title)}', '${esc(fullEndNotif.detail)}', ${nowMs})`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
+      if (getAuthToken() && targetId) {
+        await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            to_id: targetId,
+            from_id: myId,
+            from_name: myName,
+            from_avatar: compactAv || undefined,
+            type: 'endorsement',
+            category: 'endorsement',
+            title: fullEndNotif.title,
+            detail: fullEndNotif.detail,
+            body: fullEndNotif.detail
+          })
+        }).catch(() => {});
+      }
     } catch {}
   };
 
@@ -9087,16 +9110,15 @@ export function App() {
           safeSaveUserProfileToStorage(parsed);
           setCurrentUserProfile(parsed);
         }
-        const myNodeId = getMyActiveNodeId();
-        if (myNodeId) {
-          const safeExps = JSON.stringify(updated).replace(/'/g, "''");
-          ensureBackendInteractionTables().then(() => {
-            fetch(
-              `${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(
-                `UPDATE users SET experiences='${safeExps}' WHERE UPPER(id)=UPPER('${myNodeId.replace(/'/g, "''")}')`
-              )}`
-            ).catch(() => {});
-          });
+        if (getAuthToken()) {
+          fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+            method: 'PUT',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              summary: executiveSummary || ''
+            })
+          }).catch(() => {});
         }
       } catch {}
       return updated;
@@ -9412,17 +9434,19 @@ export function App() {
     let recipientRole = 'CHIXUS Grid Operator';
     let recipientAvatar = `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(rawRecipient)}`;
 
-    // If user typed a CHIXUS Node ID (e.g. CHI-XXXX-NG), look up the operator's name on the backend
-    if (/^CHI-\d{4}-[A-Z]{2,3}$/i.test(rawRecipient)) {
+    // If user typed a CHIXUS Node ID (e.g. CHI-XXXX-NG), look up the operator's profile on the backend
+    if (/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(rawRecipient)) {
       try {
-        const sql = `SELECT full_name, headline, avatar FROM users WHERE UPPER(id)=UPPER('${rawRecipient.replace(/'/g, "''")}') LIMIT 1`;
-        const res = await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(sql)}`).catch(() => null);
-        const data = res ? await res.json().catch(() => null) : null;
-        if (data && data.status === 'success' && Array.isArray(data.data) && data.data.length > 0) {
-          const row = data.data[0];
-          recipientName = row.full_name || rawRecipient.toUpperCase();
+        const res = await fetch(API_ENDPOINTS.USER_SEARCH(rawRecipient), {
+          credentials: 'include',
+          headers: getAuthHeaders()
+        }).catch(() => null);
+        const data = res && res.ok ? await res.json().catch(() => null) : null;
+        const row = data?.user || data?.profile || data?.data?.[0];
+        if (row && typeof row === 'object') {
+          recipientName = row.full_name || row.name || rawRecipient.toUpperCase();
           recipientRole = row.headline || 'CHIXUS Grid Operator';
-          if (row.avatar) recipientAvatar = row.avatar;
+          if (row.avatar || row.avatar_url) recipientAvatar = row.avatar || row.avatar_url;
         }
       } catch {}
     }
@@ -9703,7 +9727,8 @@ export function App() {
 
         ws.onmessage = (event) => {
           try {
-            const diag: CoreDiagnosticResponse = JSON.parse(event.data);
+            const rawDiag: CoreDiagnosticResponse = JSON.parse(event.data);
+            const diag = normalizeCoreDiagnostic(rawDiag);
             setCoreDiagnostic(diag);
             if (diag.frame_latency_ms) {
               setLastFrameLatency(diag.frame_latency_ms);
@@ -9801,30 +9826,21 @@ export function App() {
       }, 150);
 
       try {
-        let res: Response;
         const multipartHeaders = getAuthMultipartHeaders();
-        try {
-          res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
-            method: 'POST',
-            credentials: 'include',
-            headers: multipartHeaders,
-            body: formData
-          });
-        } catch {
-          res = await fetch('/api/v1/inspect-scan', {
-            method: 'POST',
-            credentials: 'include',
-            headers: multipartHeaders,
-            body: formData
-          });
-        }
+        const res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
+          method: 'POST',
+          credentials: 'include',
+          headers: multipartHeaders,
+          body: formData
+        });
 
         clearInterval(progressInterval);
         setScanProgress(100);
         setIsScanning(false);
 
         if (res.ok) {
-          const diag: CoreDiagnosticResponse = await res.json();
+          const rawDiag: CoreDiagnosticResponse = await res.json();
+          const diag = normalizeCoreDiagnostic(rawDiag);
           setCoreDiagnostic(diag);
           if (diag.status === 'SUCCESS') {
             sound.playSuccess();
@@ -9899,29 +9915,20 @@ export function App() {
       }
 
       const multipartHeaders = getAuthMultipartHeaders();
-      let res: Response;
-      try {
-        res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: multipartHeaders,
-          body: formData
-        });
-      } catch {
-        res = await fetch('/api/v1/inspect-scan', {
-          method: 'POST',
-          credentials: 'include',
-          headers: multipartHeaders,
-          body: formData
-        });
-      }
+      const res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
+        method: 'POST',
+        credentials: 'include',
+        headers: multipartHeaders,
+        body: formData
+      });
 
       clearInterval(progressInterval);
       setScanProgress(100);
       setIsScanning(false);
 
       if (res.ok) {
-        const diag: CoreDiagnosticResponse = await res.json();
+        const rawDiag: CoreDiagnosticResponse = await res.json();
+        const diag = normalizeCoreDiagnostic(rawDiag);
         setCoreDiagnostic(diag);
 
         const newLogEntry: ScanLog = {
@@ -9992,22 +9999,12 @@ export function App() {
       };
 
       const reqHeaders = getAuthHeaders();
-      let res: Response;
-      try {
-        res = await fetch(API_ENDPOINTS.VERIFY_SAFETY(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: reqHeaders,
-          body: JSON.stringify(payload)
-        });
-      } catch {
-        res = await fetch('/inspect/verify-safety', {
-          method: 'POST',
-          credentials: 'include',
-          headers: reqHeaders,
-          body: JSON.stringify(payload)
-        });
-      }
+      const res = await fetch(API_ENDPOINTS.VERIFY_SAFETY(), {
+        method: 'POST',
+        credentials: 'include',
+        headers: reqHeaders,
+        body: JSON.stringify(payload)
+      });
 
       const data = await res.json();
       setIsVerifyingSafety(false);
@@ -10877,10 +10874,6 @@ export function App() {
           safeSetLocalStorage('chixus_global_direct_messages_v2', JSON.stringify(updLs));
         }
       }
-      const escId = targetMsgId.replace(/'/g, "''");
-      const escTxt = cleanNewText.replace(/'/g, "''");
-      const updSql = `UPDATE chixus_direct_messages SET text='${escTxt}' WHERE id='${escId}'`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updSql)}`).catch(() => {});
     } catch {}
 
     triggerToast('✏️ Message updated!');
@@ -10987,9 +10980,13 @@ export function App() {
           );
         }
       }
-      const escId = notifId.replace(/'/g, "''");
-      const delSql = `DELETE FROM chixus_notifications WHERE id='${escId}'`;
-      await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(delSql)}`).catch(() => {});
+      if (getAuthToken() && /^\d+$/.test(String(notifId))) {
+        await fetch(API_ENDPOINTS.NOTIFICATIONS_READ_ONE(notifId), {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: getAuthHeaders()
+        }).catch(() => {});
+      }
     } catch {}
 
     triggerToast('🗑️ Notification message deleted.');
@@ -11701,25 +11698,12 @@ export function App() {
             )
           );
 
-          await ensureBackendInteractionTables();
-          const esc = (s: string) => String(s || '').replace(/'/g, "''");
-          const safeAvSql = compactAv.length < 1500 ? esc(compactAv) : '';
-          const insDmSql = `INSERT OR REPLACE INTO chixus_direct_messages (id, from_id, from_name, from_avatar, to_id, to_name, text, created_at) VALUES ('${esc(msgId)}', '${esc(myOpId)}', '${esc(myName)}', '${safeAvSql}', '${esc(cleanTargetId)}', '${esc(targetName)}', '${esc(displayMsgText)}', ${nowMs})`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insDmSql)}`).catch(() => {});
-
-          const insNotifSql = `INSERT OR REPLACE INTO chixus_notifications (id, to_id, to_name, from_id, from_name, from_avatar, from_role, from_location, type, title, detail, created_at) VALUES ('${esc(notifId)}', '${esc(cleanTargetId)}', '${esc(targetName)}', '${esc(myOpId)}', '${esc(myName)}', '${safeAvSql}', '${esc(userHeadline || 'Sovereign Grid Operator')}', '${esc(userLocation || 'Sector Relay // Nigeria')}', 'direct_message', '${esc(`💬 New Message from ${myName} (${myOpId})`)}', '${esc(`"${displayMsgText}" — Tap to open ${myName}'s profile & reply in the Message tab.`)}', ${nowMs})`;
-          await fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(insNotifSql)}`).catch(() => {});
-
-          if (myOpId && cleanTargetId) {
+          if (myOpId && cleanTargetId && getAuthToken()) {
             const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
               method: 'POST',
               credentials: 'include',
               headers: getAuthHeaders(),
               body: JSON.stringify({
-                messageId: msgId,
-                senderId: myOpId,
-                recipientId: cleanTargetId,
-                recipientName: targetName,
                 sender_username: myOpId,
                 recipient_node_id: cleanTargetId,
                 message_body: displayMsgText
@@ -11732,6 +11716,22 @@ export function App() {
                 prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
               );
             }
+            await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
+              method: 'POST',
+              credentials: 'include',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({
+                to_id: cleanTargetId,
+                from_id: myOpId,
+                from_name: myName,
+                from_avatar: compactAv || undefined,
+                type: 'direct_message',
+                category: 'direct_message',
+                title: `💬 New Message from ${myName} (${myOpId})`,
+                detail: `"${displayMsgText}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
+                body: displayMsgText
+              })
+            }).catch(() => {});
           }
         } catch {}
       }
@@ -12037,26 +12037,32 @@ export function App() {
       return updatedPosts;
     });
 
-    // Update backend SQLite posts & user record strictly for THIS operator's Node ID
-    if (myNodeId) {
-      const safeNewName = updatedName.replace(/'/g, "''");
-      const safeHead = updatedHeadline.replace(/'/g, "''");
-      const safeLoc = updatedLocation.replace(/'/g, "''");
-      const safeSum = (editSummaryInput || '').replace(/'/g, "''");
-      const safeExps = JSON.stringify(experiences || []).replace(/'/g, "''");
-      const isChinaza = myNodeId === 'CHI-7649-NG' || myNodeId === 'CHI-4591-NG';
-      const idCondition = isChinaza
-        ? `(UPPER(id)='CHI-7649-NG' OR UPPER(id)='CHI-4591-NG')`
-        : `UPPER(id)=UPPER('${myNodeId}')`;
-      const postCondition = isChinaza
-        ? `(UPPER(author_id)='CHI-7649-NG' OR UPPER(author_id)='CHI-4591-NG')`
-        : `UPPER(author_id)=UPPER('${myNodeId}')`;
-      ensureBackendInteractionTables().then(() => {
-        const updateUserSql = `UPDATE users SET full_name='${safeNewName}', headline='${safeHead}', location='${safeLoc}', summary='${safeSum}', experiences='${safeExps}' WHERE ${idCondition}`;
-        fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updateUserSql)}`).catch(() => {});
-      });
-      const updatePostsSql = `UPDATE posts SET author_name='${safeNewName}', author_headline='${safeHead}', author_location='${safeLoc}' WHERE ${postCondition}`;
-      fetch(`${API_BASE_URL}/api/admin/sql?key=chixus_admin_2026&query=${encodeURIComponent(updatePostsSql)}`).catch(() => {});
+    // Synchronize profile updates to backend REST endpoints (/api/account/me & /api/users/profile)
+    if (myNodeId && getAuthToken()) {
+      const compactProfileAvatar =
+        isRealCustomAvatar(finalAvatar) && finalAvatar.length < 2500 ? finalAvatar : undefined;
+      fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          full_name: updatedName,
+          headline: updatedHeadline,
+          location: updatedLocation,
+          ...(compactProfileAvatar ? { avatar: compactProfileAvatar } : {})
+        })
+      }).catch(() => {});
+      fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+        method: 'PUT',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          headline: updatedHeadline,
+          summary: editSummaryInput || '',
+          location: updatedLocation,
+          ...(compactProfileAvatar ? { avatarUrl: compactProfileAvatar } : {})
+        })
+      }).catch(() => {});
     }
 
     logUserActivity(`Updated profile settings & synced older posts to "${updatedName}"`);

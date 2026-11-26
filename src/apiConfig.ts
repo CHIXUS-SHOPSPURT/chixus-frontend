@@ -167,6 +167,14 @@ export const API_ENDPOINTS = {
     `${getBackendBaseUrl()}/api/inspections/media/${encodeURIComponent(mediaId)}`,
   USER_SEARCH: (id: string) => `${getBackendBaseUrl()}/api/users/search?id=${encodeURIComponent(id)}`,
   USERS_LIST: () => `${getBackendBaseUrl()}/api/users`,
+  OPERATORS: () => `${getBackendBaseUrl()}/api/operators`,
+  USER_PROFILE: (userId: string) => `${getBackendBaseUrl()}/api/users/profile/${encodeURIComponent(userId)}`,
+  USERS_PROFILE_UPDATE: () => `${getBackendBaseUrl()}/api/users/profile`,
+  CONNECTIONS: () => `${getBackendBaseUrl()}/api/connections`,
+  CONNECTIONS_ALL: () => `${getBackendBaseUrl()}/api/connections/all`,
+  CONNECTIONS_REQUEST: () => `${getBackendBaseUrl()}/api/connections/request`,
+  CONNECTIONS_STATUS: (requestId: string | number) =>
+    `${getBackendBaseUrl()}/api/connections/${encodeURIComponent(String(requestId))}/status`,
   AUTH_LOGIN: () => `${getBackendBaseUrl()}/api/auth/login`,
   AUTH_REGISTER: () => `${getBackendBaseUrl()}/api/auth/register`,
   AUTH_LOGOUT: () => `${getBackendBaseUrl()}/api/auth/logout`,
@@ -189,10 +197,20 @@ export const API_ENDPOINTS = {
       ? `${getBackendBaseUrl()}/api/notifications?operator_id=${encodeURIComponent(operatorId)}`
       : `${getBackendBaseUrl()}/api/notifications`,
   NOTIFICATIONS_MARK_READ: () => `${getBackendBaseUrl()}/api/notifications/mark-read`,
+  NOTIFICATIONS_READ_ONE: (notifId: string | number) =>
+    `${getBackendBaseUrl()}/api/notifications/${encodeURIComponent(String(notifId))}/read`,
   PRESENCE_HEARTBEAT: () => `${getBackendBaseUrl()}/api/presence/heartbeat`,
   PRESENCE_ONLINE_USERS: () => `${getBackendBaseUrl()}/api/presence/online-users`,
   MESSAGES_SEND: () => `${getBackendBaseUrl()}/api/messages/send`,
   MESSAGES_HISTORY: () => `${getBackendBaseUrl()}/api/messages/history`,
+  SCANS: () => `${getBackendBaseUrl()}/api/scans`,
+  INSPECTIONS: () => `${getBackendBaseUrl()}/api/inspections`,
+  METRICS_SUMMARY: () => `${getBackendBaseUrl()}/api/metrics/summary`,
+  METRICS_DASHBOARD: (nodeId?: string) =>
+    nodeId
+      ? `${getBackendBaseUrl()}/api/metrics/dashboard?node_id=${encodeURIComponent(nodeId)}`
+      : `${getBackendBaseUrl()}/api/metrics/dashboard`,
+  POLICIES: () => `${getBackendBaseUrl()}/api/policies`,
   AI_CHAT: () => `${getBackendBaseUrl()}/api/ai/chixus-chat`,
   AI_QORVEX_CHAT: () => `${getBackendBaseUrl()}/api/ai/qorvex-chat`,
   AI_SCAN_ANALYZE: () => `${getBackendBaseUrl()}/api/ai/scan-analyze`,

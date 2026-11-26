@@ -122,40 +122,46 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
     setAiAnswer(null);
     try {
       let liveReply: string | null = null;
-      try {
-        const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 25000);
-        const res = await fetch(API_ENDPOINTS.AI_CHAT(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            prompt: query,
-            message: query,
-            operatorName: userName,
-            operatorId,
-            mode: 'diagnose',
-            appContext: {
-              userName,
+      const aiEndpoints = [API_ENDPOINTS.AI_QORVEX_CHAT(), API_ENDPOINTS.AI_CHAT()];
+      for (const ep of aiEndpoints) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+          const res = await fetch(ep, {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              prompt: query,
+              message: query,
+              operatorName: userName,
               operatorId,
-              userEmail,
-              userLocation,
-              selectedLanguage,
-              scanAccuracy
+              mode: 'diagnose',
+              appContext: {
+                userName,
+                operatorId,
+                userEmail,
+                userLocation,
+                selectedLanguage,
+                scanAccuracy
+              }
+            }),
+            signal: controller.signal
+          });
+          window.clearTimeout(timeoutId);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.status !== 'unavailable' && data.status !== 'error') {
+              const txt = data?.answer ?? data?.reply ?? data?.response ?? data?.text ?? data?.message;
+              if (typeof txt === 'string' && txt.trim()) {
+                liveReply = txt.trim();
+                break;
+              }
             }
-          }),
-          signal: controller.signal
-        });
-        window.clearTimeout(timeoutId);
-        if (res.ok) {
-          const data = await res.json();
-          const txt = data?.reply || data?.response || data?.message;
-          if (typeof txt === 'string' && txt.trim()) {
-            liveReply = txt.trim();
           }
+        } catch {
+          // Try next endpoint or fall back to offline knowledge engine
         }
-      } catch {
-        // Resilient fallback to offline knowledge engine
       }
 
       const reply =
@@ -215,13 +221,13 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
         body: JSON.stringify({
           name: userName || 'Operator',
           email: userEmail || 'operator@chixus.network',
-          operator_id: operatorId || 'CHI-7649-NG',
+          operator_id: operatorId || '',
           subject: contactSubject,
           message: contactMessage,
           category: contactCategory === 'ticket' ? 'Technical Support' : contactCategory === 'feedback' ? 'User Feedback' : 'General Support',
           priority: 'High',
           attachment: contactAttachmentName,
-          operatorId: operatorId || 'CHI-7649-NG',
+          operatorId: operatorId || '',
           operatorName: userName,
           operatorEmail: userEmail || 'operator@chixus.network'
         })

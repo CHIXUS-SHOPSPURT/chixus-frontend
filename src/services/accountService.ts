@@ -160,6 +160,26 @@ export function normalizePhoneNumber(input: string): string {
   return hasPlus ? collapsed : collapsed;
 }
 
+const AUTO_SYSTEM_TITLES = new Set([
+  'chixus hardware & grid operator',
+  'hardware & grid operator',
+  'verified hardware & telemetry operator',
+  'verified systems operator',
+  'verified hardware operator',
+  'sovereign grid operator',
+  'chixus grid operator',
+  'certified operator',
+  'verified operator',
+  'connected operator'
+]);
+
+export function sanitizeOperatorHeadline(raw?: unknown): string {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  if (!val) return '';
+  if (AUTO_SYSTEM_TITLES.has(val.toLowerCase())) return '';
+  return val;
+}
+
 export function normalizeAccountProfile(raw: Record<string, any> | null | undefined): PermanentUserIdentity {
   const u = raw || {};
   const chixusId = String(u.chixus_id || u.operator_id || u.node_id || u.secretId || u.id || '').trim().toUpperCase();
@@ -172,7 +192,7 @@ export function normalizeAccountProfile(raw: Record<string, any> | null | undefi
     full_name: String(u.full_name || u.fullName || u.name || chixusId).trim(),
     username: String(u.username || chixusId).trim(),
     location: String(u.location || 'Sector Relay // Nigeria').trim(),
-    headline: String(u.headline || '').trim(),
+    headline: sanitizeOperatorHeadline(u.headline),
     country: String(u.country || 'Nigeria').trim(),
     avatar_url: u.avatar_url || u.avatarUrl || u.avatar || undefined,
     cover_url: u.cover_url || u.coverUrl || u.cover || undefined,
@@ -445,9 +465,27 @@ export async function registerOperatorAccount(input: {
     country: input.country
   };
 
+  const normalizedUser = normalizeAccountProfile(rawUser);
+
+  // If user left headline blank during registration and backend assigned a default title, clear it on backend
+  if (!(input.headline || '').trim() && token && rawUser?.headline && !normalizedUser.headline) {
+    fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ headline: '' })
+    }).catch(() => {});
+    fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+      method: 'PUT',
+      credentials: 'include',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ headline: '' })
+    }).catch(() => {});
+  }
+
   return {
     token,
-    user: normalizeAccountProfile(rawUser),
+    user: normalizedUser,
     preferences: data.preferences ? normalizePreferences(data.preferences) : undefined,
     welcomeNotification: data.welcome_notification,
     notifications: Array.isArray(data.notifications) ? data.notifications : undefined

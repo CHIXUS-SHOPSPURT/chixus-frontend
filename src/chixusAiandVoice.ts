@@ -1330,7 +1330,7 @@ export async function generatePostEducationFromAi(
   appContext?: ChixusLiveAppContext
 ): Promise<string> {
   try {
-    const endpointsToTry = [API_ENDPOINTS.AI_CHAT(), API_ENDPOINTS.AI_QORVEX_CHAT()];
+    const endpointsToTry = [API_ENDPOINTS.AI_QORVEX_CHAT(), API_ENDPOINTS.AI_CHAT()];
     for (const ep of endpointsToTry) {
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), 30000);
@@ -1354,9 +1354,11 @@ export async function generatePostEducationFromAi(
 
         if (response.ok) {
           const data = await response.json();
-          const txt = data?.reply || data?.response || data?.message || data?.answer;
-          if (typeof txt === 'string' && txt.trim()) {
-            return cleanAiMessageText(txt);
+          if (data && data.status !== 'unavailable' && data.status !== 'error') {
+            const txt = data?.answer || data?.reply || data?.response || data?.text || data?.message;
+            if (typeof txt === 'string' && txt.trim()) {
+              return cleanAiMessageText(txt);
+            }
           }
         }
       } catch {
@@ -1478,14 +1480,13 @@ export async function extractFileAttachmentForAi(file: File): Promise<ChixusFile
 
   let extractedContent = sanitizeExtractedFileTextClient(rawText);
 
-  // Request server-side deep extraction when running alongside Express helper
-  if (dataUrl && !isImageFile) {
+  // Request server-side deep extraction only when running alongside same-origin Express helper
+  const backendBase = getBackendBaseUrl();
+  if (dataUrl && !isImageFile && !backendBase) {
     try {
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), 5000);
-      const base = getBackendBaseUrl();
-      const extractUrl = base ? `${base}/api/extract-file-text` : '/api/extract-file-text';
-      const resp = await fetch(extractUrl, {
+      const resp = await fetch('/api/extract-file-text', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -1589,7 +1590,67 @@ export async function analyzeHardwareScanWithAi(
       if (response.ok) {
         const data = await response.json();
         if (data && data.status) {
-          return data as HardwareScanResponse;
+          // Support legacy direct HardwareScanResponse if returned
+          if (typeof data.label === 'string' && typeof data.detectedFaults === 'string') {
+            return data as HardwareScanResponse;
+          }
+          // Map FastAPI CoreDiagnosticResponse -> HardwareScanResponse
+          const isLiveCap = options.sourceType === 'live_camera';
+          const sourceBadge = isLiveCap ? '📸 LIVE CAMERA SNAP' : '📂 UPLOADED PHOTO';
+          const vis = data.vision_analysis || {};
+          const reason = data.circuit_reasoning || {};
+          const isHealthy =
+            data.status === 'NO_FAULT_DETECTED' ||
+            (data.fault_detected === false && vis.board_condition === 'HEALTHY_INTACT');
+          const isWarn =
+            data.status === 'REROUTE_TO_SPECIALIST' || Boolean(data.requires_engineer_verification);
+          const mappedStatus: HardwareScanResponse['status'] = isHealthy
+            ? 'VERIFIED'
+            : isWarn
+            ? 'WARNING'
+            : 'DEFECT_FOUND';
+          const rawScore = Number(vis.vision_confidence_score ?? data.confidence_score ?? 95);
+          const pctScore = rawScore > 1 ? rawScore : rawScore * 100;
+          const objClass =
+            data.equipment_identification ||
+            vis.component_identifier ||
+            options.preAi?.detectedObjectClass ||
+            'Printed Circuit Board Assembly';
+          const faultsSummary =
+            vis.detected_anomaly ||
+            data.fault_classification ||
+            data.technical_findings ||
+            (isHealthy ? 'None / Board visually verified sound' : 'Anomaly detected during AI inspection');
+          const repairList =
+            Array.isArray(reason.repair_steps) && reason.repair_steps.length > 0
+              ? reason.repair_steps
+              : Array.isArray(data.recommended_next_steps)
+              ? data.recommended_next_steps
+              : [];
+          const remediation =
+            repairList.length > 0
+              ? repairList.join(' ')
+              : data.safety_warning || 'Maintain ESD precautions and verify power rail isolation.';
+          const detailText =
+            data.simple_explanation ||
+            data.technical_findings ||
+            `${sourceBadge}: ${faultsSummary}`;
+          return {
+            success: true,
+            status: mappedStatus,
+            label: `${sourceBadge} • ${objClass}`,
+            confidence: `${pctScore.toFixed(1)}%`,
+            voidRatio: isHealthy ? '1.8%' : '4.2%',
+            details: detailText,
+            detectedFaults: faultsSummary,
+            remediationSteps: remediation,
+            spokenText: data.voice_explanation || detailText,
+            detectedObjectClass: objClass,
+            sourceBadge,
+            sourceDescription: isLiveCap
+              ? 'Live camera optical inspection analyzed by CHIXUS AI'
+              : 'Uploaded hardware image analyzed by CHIXUS AI'
+          };
         }
       }
     } catch {
@@ -1631,12 +1692,6 @@ export async function generateSmartChixusAiReply(
 ): Promise<string> {
   const cleanInput = (rawQuestion || '').trim();
 
-  // For physical hardware troubleshooting questions, redirect directly to the Inspect tab as required by specification
-  const hardwareTroubleshootingRegex = /\b(troubleshoot|inspect|fault|faults|defect|defects|repair|solder|soldering|solder bridge|cold joint|short circuit|blown capacitor|resistor|multimeter|trace|traces|diode|transistor|inverter board|zero energy|equipment fault)\b/i;
-  if (hardwareTroubleshootingRegex.test(cleanInput)) {
-    return "To troubleshoot equipment faults, please enter the Inspect tab.";
-  }
-
   // Pre-analyze attached image (or image uploaded via file picker) so both Gemini and fallback know what is in the picture
   let preDetectedImage: PreAiObjectDetectionResult | null = null;
   const effectiveImageSource =
@@ -1660,7 +1715,15 @@ export async function generateSmartChixusAiReply(
   }
 
   try {
-    const endpointsToTry = [API_ENDPOINTS.AI_CHAT(), API_ENDPOINTS.AI_QORVEX_CHAT()];
+    const endpointsToTry = [API_ENDPOINTS.AI_QORVEX_CHAT(), API_ENDPOINTS.AI_CHAT()];
+
+    const effectivePrompt =
+      cleanInput ||
+      (fileAttachment
+        ? `Read what is inside the attached file (${fileAttachment.name}) in full, show me what is written inside it, and explain its contents clearly.`
+        : audioAttachment
+        ? 'Please listen to my voice note and respond.'
+        : 'Please identify and read what is in this image and explain all details.');
 
     let successReply: string | null = null;
     for (const ep of endpointsToTry) {
@@ -1672,14 +1735,8 @@ export async function generateSmartChixusAiReply(
           credentials: 'include',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            message: cleanInput,
-            prompt:
-              cleanInput ||
-              (fileAttachment
-                ? `Read what is inside the attached file (${fileAttachment.name}) in full, show me what is written inside it, and explain its contents clearly.`
-                : audioAttachment
-                ? 'Please listen to my voice note and respond.'
-                : 'Please identify and read what is in this image and explain all details.'),
+            message: effectivePrompt,
+            prompt: effectivePrompt,
             operatorName,
             operatorId,
             recentMessages: (recentMessages || []).slice(-10),
@@ -1697,13 +1754,16 @@ export async function generateSmartChixusAiReply(
           if (data && typeof data.extractedFileText === 'string' && data.extractedFileText.trim() && fileAttachment) {
             fileAttachment.content = data.extractedFileText.trim();
           }
-          if (data && typeof data.reply === 'string' && data.reply.trim()) {
-            successReply = cleanAiMessageText(data.reply);
-            break;
+          if (data && data.status !== 'unavailable' && data.status !== 'error') {
+            const candidate = data.answer ?? data.reply ?? data.response ?? data.text ?? data.message;
+            if (typeof candidate === 'string' && candidate.trim()) {
+              successReply = cleanAiMessageText(candidate);
+              break;
+            }
           }
         }
       } catch {
-        // Try next endpoint
+        window.clearTimeout(timeoutId);
       }
     }
 
@@ -1731,7 +1791,7 @@ export function generateChixusAiResponse(
   const cleanInput = (rawQuestion || '').trim();
   const q = cleanInput.toLowerCase();
   const greetName = operatorName ? operatorName.split(' ')[0] : 'Operator';
-  const myId = operatorId || appContext?.currentUser?.operatorId || 'CHI-5114-NG';
+  const myId = operatorId || appContext?.currentUser?.operatorId || '';
 
   // 1. FAULT TROUBLESHOOTING / REPAIR REDIRECT RULE:
   const isEquipmentFaultQuery =
