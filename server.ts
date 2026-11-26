@@ -2440,7 +2440,8 @@ Provide:
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: false
+        hmr: false,
+        ws: false
       },
       appType: 'spa'
     });

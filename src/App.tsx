@@ -12864,7 +12864,7 @@ export function App() {
                   <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>
                     {regStep === 'details' && 'Enter your details to set up your CHIXUS account.'}
                     {regStep === 'verify_email' && 'Enter the 6-digit verification code sent to your email.'}
-                    {regStep === 'create_password' && 'Choose a 4-digit password to secure your account.'}
+                    {regStep === 'create_password' && 'Create a password (at least 8 characters with a letter and a number or symbol).'}
                   </p>
                 </div>
                 <span style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1', whiteSpace: 'nowrap', marginLeft: '12px' }}>
@@ -13414,28 +13414,27 @@ export function App() {
                         EMAIL ADDRESS VERIFIED
                       </div>
                       <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: '1.4' }}>
-                        Email confirmed! Please create your master 4-digit password code before any other action can be done.
+                        Email confirmed! Please create your password (at least 8 characters, including a letter and a number or symbol).
                       </div>
                     </div>
                   </div>
 
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontFamily: 'monospace', color: '#cbd5e1', marginBottom: '4px', fontWeight: 'bold' }}>
-                      CREATE 4-DIGIT CODE (PASSWORD) *
+                      CREATE PASSWORD *
                     </label>
                     <div style={{ position: 'relative' }}>
                       <input
                         type={showRegPassword ? 'text' : 'password'}
                         id="reg-new-password-input"
-                        maxLength={4}
-                        inputMode="numeric"
+                        minLength={8}
+                        autoComplete="new-password"
                         value={regPasswordInput}
                         onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                          setRegPasswordInput(val);
+                          setRegPasswordInput(e.target.value);
                           if (toastFeedback) setToastFeedback(null);
                         }}
-                        placeholder="••••"
+                        placeholder="••••••••"
                         className="futuristic-dark-input"
                         style={{
                           width: '100%',
@@ -13446,7 +13445,7 @@ export function App() {
                           color: '#f8fafc',
                           fontSize: '14px',
                           fontFamily: 'monospace',
-                          letterSpacing: '4px',
+                          letterSpacing: '1.5px',
                           outline: 'none',
                           boxSizing: 'border-box'
                         }}
@@ -13469,27 +13468,26 @@ export function App() {
                       </button>
                     </div>
                     <div style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '3px' }}>
-                      Enter a 4-digit numeric code (e.g. 1998, 4820)
+                      At least 8 characters with at least one letter and one number or symbol
                     </div>
                   </div>
 
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontFamily: 'monospace', color: '#cbd5e1', marginBottom: '4px', fontWeight: 'bold' }}>
-                      CONFIRM 4-DIGIT CODE (PASSWORD) *
+                      CONFIRM PASSWORD *
                     </label>
                     <div style={{ position: 'relative' }}>
                       <input
                         type={showRegConfirmPassword ? 'text' : 'password'}
                         id="reg-confirm-password-input"
-                        maxLength={4}
-                        inputMode="numeric"
+                        minLength={8}
+                        autoComplete="new-password"
                         value={regConfirmPasswordInput}
                         onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                          setRegConfirmPasswordInput(val);
+                          setRegConfirmPasswordInput(e.target.value);
                           if (toastFeedback) setToastFeedback(null);
                         }}
-                        placeholder="••••"
+                        placeholder="••••••••"
                         className="futuristic-dark-input"
                         style={{
                           width: '100%',
@@ -13500,7 +13498,7 @@ export function App() {
                           color: '#f8fafc',
                           fontSize: '14px',
                           fontFamily: 'monospace',
-                          letterSpacing: '4px',
+                          letterSpacing: '1.5px',
                           outline: 'none',
                           boxSizing: 'border-box'
                         }}
@@ -13523,7 +13521,7 @@ export function App() {
                       </button>
                     </div>
                     <div style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '3px' }}>
-                      Re-type the exact same 4-digit code to confirm.
+                      Re-type the exact same password to confirm.
                     </div>
                   </div>
                 </div>
@@ -13767,7 +13765,7 @@ export function App() {
                           setIsVerifyingCodeLoading(false);
                           sound.playSuccess();
                           setRegStep('create_password');
-                          triggerToast('✅ Verification password confirmed! Proceed to create your 4-digit password.');
+                          triggerToast('✅ Verification password confirmed! Proceed to create your password.');
                           return;
                         }
 
@@ -13815,18 +13813,24 @@ export function App() {
                     id="reg-finalize-btn"
                     disabled={isRegisteringLoading}
                     onClick={async () => {
-                      const trimmedPass = regPasswordInput.trim().replace(/\D/g, '');
-                      const trimmedConfirm = regConfirmPasswordInput.trim().replace(/\D/g, '');
+                      const trimmedPass = regPasswordInput.trim();
+                      const trimmedConfirm = regConfirmPasswordInput.trim();
 
-                      if (trimmedPass.length !== 4) {
+                      if (trimmedPass.length < 8) {
                         sound.playError();
-                        setToastFeedback('❌ 4-Digit Password Required: Must be exactly 4 digits.');
+                        setToastFeedback('❌ Password must be at least 8 characters long.');
+                        return;
+                      }
+
+                      if (!/[a-zA-Z]/.test(trimmedPass) || !/[0-9\W_]/.test(trimmedPass)) {
+                        sound.playError();
+                        setToastFeedback('❌ Password must contain at least one letter and one number or symbol.');
                         return;
                       }
 
                       if (trimmedPass !== trimmedConfirm) {
                         sound.playError();
-                        setToastFeedback('❌ Passwords Do Not Match: Please confirm the exact same 4 digits.');
+                        setToastFeedback('❌ Passwords do not match. Please confirm the exact same password.');
                         return;
                       }
 

@@ -556,8 +556,12 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
       setPasswordStatusMsg({ text: 'Please enter your current password.', isError: true });
       return;
     }
-    if (newPassword.length < 4) {
-      setPasswordStatusMsg({ text: 'New password must be at least 4 digits.', isError: true });
+    if (newPassword.length < 8) {
+      setPasswordStatusMsg({ text: 'New password must be at least 8 characters long.', isError: true });
+      return;
+    }
+    if (!/[a-zA-Z]/.test(newPassword) || !/[0-9\W_]/.test(newPassword)) {
+      setPasswordStatusMsg({ text: 'New password must contain at least one letter and one number or symbol.', isError: true });
       return;
     }
     if (newPassword === currentPassword) {
@@ -1376,7 +1380,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                       CHANGE YOUR PASSWORD
                     </div>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '16px' }}>
-                      Passwords must contain a minimum of 4 digits.
+                      Passwords must be at least 8 characters and include a letter and a number or symbol.
                     </div>
 
                     <form onSubmit={handleUpdatePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1416,14 +1420,14 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                       {/* New Password Field */}
                       <div>
                         <label style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', display: 'block', marginBottom: '6px' }}>
-                          New Password (minimum 4 digits)
+                          New Password (minimum 8 characters)
                         </label>
                         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                           <input
                             type={showNewPass ? 'text' : 'password'}
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
-                            placeholder="Enter at least 4 digits"
+                            placeholder="At least 8 characters"
                             style={{
                               width: '100%',
                               padding: '10px 38px 10px 12px',
