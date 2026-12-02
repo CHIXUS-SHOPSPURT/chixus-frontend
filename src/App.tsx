@@ -7889,8 +7889,6 @@ export function App() {
       text: cleanMsg,
       created_at: nowMs
     };
-    const compactAv = myAv.length < 2000 ? myAv : '';
-
     // Save in IndexedDB + localStorage cross-account direct messages queue + notification queue
     try {
       const idbDms = (await localforage.getItem<any[]>('chixus_idb_global_direct_messages_v2').catch(() => null)) || [];
@@ -11895,7 +11893,7 @@ export function App() {
       logUserActivity(`Sent message to ${targetName}: "${displayMsgText.slice(0, 60)}"`);
 
       // Dispatch real cross-account direct message & notification to recipient operator (no fake auto-reply!)
-      if (displayMsgText) {
+      if (cleanChatText || attachedImg || attachedFile || attachedAudio) {
         const fullDmObj = {
           id: msgId,
           from_id: myOpId,
@@ -11904,6 +11902,10 @@ export function App() {
           to_id: cleanTargetId,
           to_name: targetName,
           text: displayMsgText,
+          imageAttachment: attachedImg,
+          audioAttachment: attachedAudio,
+          audioTranscript: attachedAudioTrans,
+          fileAttachment: attachedFile,
           created_at: nowMs
         };
         const compactAv = myAv.length < 2000 ? myAv : '';
