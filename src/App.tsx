@@ -10101,97 +10101,34 @@ export function App() {
   // -------------------------------------------------------------
   const handleCaptureAndInspect = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
-    sound.playClick();
     if (!liveVideoRef.current || !isLiveCameraActive) {
-      triggerToast('⚠️ Please open rear camera first to capture and inspect.');
+      triggerToast('Open the rear camera before capturing the equipment.');
       return;
     }
-
     const video = liveVideoRef.current;
+    if (!video.videoWidth || !video.videoHeight) {
+      triggerToast('The camera is not ready. Wait for the live preview and try again.');
+      return;
+    }
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    setSelectedCircuitImage(capturedDataUrl);
-    try {
-      const preAi = await analyzeImageObjectBeforeAi(capturedDataUrl, 'live_camera', 'live_capture.jpg');
-      setPreAiObjectResult(preAi);
-    } catch {}
-
-    // Stop live streaming to preserve static snapshot
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      triggerToast('Could not prepare the camera image. Please try again.');
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
     stopWebSocketStream();
     stopLiveCameraStream();
-
-    setIsScanning(true);
-    setScanProgress(20);
-
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        setIsScanning(false);
-        triggerToast('⚠️ Failed to generate image blob from rear camera');
-        return;
-      }
-
-      const formData = new FormData();
-      formData.append('file', blob, 'live_capture.jpg');
-      formData.append('symptom_text', (symptomNotesInput || 'Live inspection stream').trim());
-      formData.append('is_live_capture', 'true');
-      formData.append('capture_source', 'rear_camera');
-      formData.append('idempotency_key', `inspect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-      if (linkedBoard?.boardId) {
-        formData.append('board_id', linkedBoard.boardId);
-      }
-
-      const progressInterval = setInterval(() => {
-        setScanProgress((prev) => (prev < 90 ? prev + 15 : prev));
-      }, 150);
-
-      try {
-        const multipartHeaders = getAuthMultipartHeaders();
-        const res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: multipartHeaders,
-          body: formData
-        });
-
-        clearInterval(progressInterval);
-        setScanProgress(100);
-        setIsScanning(false);
-
-        if (res.ok) {
-          const rawDiag: CoreDiagnosticResponse = await res.json();
-          const diag = normalizeCoreDiagnostic(rawDiag);
-          setCoreDiagnostic(diag);
-          if (diag.status === 'SUCCESS') {
-            sound.playSuccess();
-            setRepairUnlocked(false);
-            triggerToast(`Possible visible finding returned: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
-          } else if (diag.status === 'NO_FAULT_DETECTED') {
-            sound.playSuccess();
-            setRepairUnlocked(false);
-            triggerToast('🟢 Golden Board: Visually verified sound defect-free panel!');
-          } else {
-            sound.playError();
-            setRepairUnlocked(false);
-            triggerToast('🚨 Safety Lockout: Escalated to Senior Engineer Dispatch Queue');
-          }
-        } else {
-          sound.playError();
-          triggerToast('⚠️ Inspection scan request failed.');
-        }
-      } catch {
-        clearInterval(progressInterval);
-        setIsScanning(false);
-        sound.playError();
-        triggerToast('⚠️ Inspection scan endpoint unreachable.');
-      }
-    }, 'image/jpeg', 0.92);
+    setSelectedCircuitImage(capturedDataUrl);
+    setScanResult(null);
+    setCoreDiagnostic(null);
+    setRepairUnlocked(false);
+    await handleRunFastApiInspectScan(capturedDataUrl);
   };
+
 
   const handleRunFastApiInspectScan = async (overrideBase64?: string) => {
     if (isLiveCameraActive && !overrideBase64) {
@@ -17668,6 +17605,44 @@ export function App() {
                   </div>
 
                 </div>
+
+                {/* Explicit no-target / inconclusive feedback — never show repair instructions */}
+                {coreDiagnostic?.vision_analysis?.board_condition === 'NO_TARGET' && (
+                  <div
+                    id="inspect-no-equipment-target"
+                    style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      background: darkModeTheme ? 'rgba(30, 41, 59, 0.7)' : '#f1f5f9',
+                      border: '1px solid #64748b',
+                      color: darkModeTheme ? '#e2e8f0' : '#0f172a',
+                      fontFamily: 'monospace'
+                    }}
+                  >
+                    <strong style={{ display: 'block', fontSize: '12px', marginBottom: '5px' }}>NO EQUIPMENT IDENTIFIED</strong>
+                    <span style={{ fontSize: '11px', lineHeight: 1.5 }}>
+                      The camera frame did not show a clearly identifiable electrical device or circuit board. No diagnosis was made and no repair steps were generated. Point the rear camera at the actual equipment and capture again.
+                    </span>
+                  </div>
+                )}
+                {coreDiagnostic?.vision_analysis?.board_condition === 'INCONCLUSIVE' && (
+                  <div
+                    id="inspect-inconclusive-result"
+                    style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      background: darkModeTheme ? 'rgba(30, 41, 59, 0.7)' : '#f1f5f9',
+                      border: '1px solid #d97706',
+                      color: darkModeTheme ? '#e2e8f0' : '#0f172a',
+                      fontFamily: 'monospace'
+                    }}
+                  >
+                    <strong style={{ display: 'block', fontSize: '12px', marginBottom: '5px' }}>INSPECTION INCONCLUSIVE</strong>
+                    <span style={{ fontSize: '11px', lineHeight: 1.5 }}>
+                      {coreDiagnostic.vision_analysis.detected_anomaly} No fault was confirmed. Capture a clearer view or ask a qualified technician to inspect the equipment.
+                    </span>
+                  </div>
+                )}
 
                 {/* ======================================================== */}
                 {/* CIRCUIT DEFECT IDENTIFIED — DEDICATED VOICE EXPLAINER TEXT DISPLAY */}
