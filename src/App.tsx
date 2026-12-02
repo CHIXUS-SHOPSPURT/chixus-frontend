@@ -11995,8 +11995,12 @@ export function App() {
                 prev.map((m) => (m.id === msgId ? { ...m, id: String(sendReceiptData.id), deliveryStatus: sendReceiptData.deliveryStatus || 'sent' } : m))
               );
             }
+          } else {
+            triggerToast('Message is still on this device. CHIXUS could not send it because the recipient ID or signed-in session is missing.');
           }
-        } catch {}
+        } catch (sendError) {
+          triggerToast('Message is still on this device. CHIXUS could not confirm delivery. Please retry.');
+        }
       }
     }
   };
