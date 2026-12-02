@@ -46,11 +46,19 @@ export interface SampleBoard {
 // FASTAPI LIVE BACKEND & WEBSOCKET CONTRACT
 // ==================================================
 export interface CoreDiagnosticResponse {
+  inspection_id?: string;
+  inspection_status?: "COMPLETED" | "INCONCLUSIVE" | "PROCESSING" | "FAILED" | "CANCELLED";
+  fault_detected?: boolean;
+  confidence_score?: number;
+  simple_explanation?: string;
+  technical_findings?: string;
+  recommended_next_steps?: string[];
+  safety_warning?: string;
   status: "SUCCESS" | "NO_FAULT_DETECTED" | "REROUTE_TO_SPECIALIST";
   reroute_reason: "LOW_VISION_CONFIDENCE" | "LOW_DIAGNOSTIC_CONFIDENCE" | null;
 
   vision_analysis: {
-    board_condition: "DEFECTIVE" | "HEALTHY_INTACT";
+    board_condition: "DEFECTIVE" | "HEALTHY_INTACT" | "INCONCLUSIVE" | "NO_TARGET";
     detected_anomaly: string;
     component_identifier: string | null;
     fault_tag: string | null;
