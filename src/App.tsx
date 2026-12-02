@@ -7946,24 +7946,30 @@ export function App() {
         )
       );
 
-      if (myId && cleanTargetId && getAuthToken()) {
-        const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            recipient_node_id: cleanTargetId,
-            message_text: cleanMsg
-          })
-        }).catch(() => null);
-        const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
-        if (sendReceiptData?.deliveryStatus) {
-          const serverStatus = sendReceiptData.deliveryStatus as 'sent' | 'delivered' | 'read';
-          setChatMessages((prev) =>
-            prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
-          );
-        }
+      if (!myId || !cleanTargetId || !getAuthToken()) {
+        triggerToast('Message was saved on this device but could not be delivered. Please check the recipient account and sign-in.');
+        return;
       }
+      const sendReceiptRes = await fetch(API_ENDPOINTS.MESSAGES_SEND(), {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          recipient_node_id: cleanTargetId,
+          message_text: cleanMsg
+        })
+      }).catch(() => null);
+      const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
+      if (!sendReceiptRes?.ok || !sendReceiptData?.id) {
+        triggerToast('CHIXUS could not deliver this message. It has not been marked as sent. Please retry.');
+        setChatMessages((prev) =>
+          prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'sent' } : m))
+        );
+        return;
+      }
+      setChatMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, id: String(sendReceiptData.id), deliveryStatus: sendReceiptData.deliveryStatus || 'sent' } : m))
+      );
     } catch {}
 
     triggerToast(`💬 Message sent to ${targetName}!`);
@@ -11701,8 +11707,7 @@ export function App() {
       cleanChatText ||
       (attachedFile ? `📎 ${attachedFile.name}` : attachedAudio ? '🎤' : '');
 
-    const isTargetOnline = isChixusAiBot || isUserTrulyOnline(currentPeer);
-    const initialDeliveryStatus: 'sent' | 'delivered' | 'read' = isTargetOnline ? 'delivered' : 'sent';
+    const initialDeliveryStatus: 'sent' | 'delivered' | 'read' = isChixusAiBot ? 'delivered' : 'sent';
 
     const newMsg: ChatMessage = {
       id: msgId,
@@ -11980,10 +11985,14 @@ export function App() {
               })
             }).catch(() => null);
             const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
-            if (sendReceiptData?.deliveryStatus) {
-              const serverStatus = sendReceiptData.deliveryStatus as 'sent' | 'delivered' | 'read';
+            if (!sendReceiptRes?.ok || !sendReceiptData?.id) {
+              triggerToast('CHIXUS could not deliver this message. Please retry when your connection is stable.');
               setChatMessages((prev) =>
-                prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
+                prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'sent' } : m))
+              );
+            } else {
+              setChatMessages((prev) =>
+                prev.map((m) => (m.id === msgId ? { ...m, id: String(sendReceiptData.id), deliveryStatus: sendReceiptData.deliveryStatus || 'sent' } : m))
               );
             }
           }
@@ -23434,13 +23443,33 @@ export function App() {
                           setNotifications((prev) =>
                             prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
                           );
+                          if (n.actionType === 'direct_message' && n.senderId && n.senderId !== 'SYSTEM' && n.senderId !== 'CHIXUS') {
+                            const senderId = String(n.senderId).trim().toUpperCase();
+                            const senderName = n.senderName || senderId || 'Operator';
+                            const existingContact = contacts.find(
+                              (contact) =>
+                                String(contact.id || '').toUpperCase() === `C-${senderId}` ||
+                                contact.name.trim().toLowerCase() === String(senderName).trim().toLowerCase()
+                            );
+                            const conversationContactId = existingContact?.id || `c-${senderId}`;
+                            if (!existingContact) {
+                              setContacts((prev) => deduplicateContactsList([{
+                                id: conversationContactId,
+                                name: senderName,
+                                role: '',
+                                status: 'Offline',
+                                avatar: n.senderAvatar || defaultBlankOperatorAvatar
+                              }, ...prev]));
+                            }
+                            setIsNotificationsModalOpen(false);
+                            setActiveContactId(conversationContactId);
+                            setActiveTab('messages');
+                            setIsChatOpen(true);
+                            return;
+                          }
                           if (n.senderId && n.senderId !== 'SYSTEM' && n.senderId !== 'CHIXUS') {
                             setIsNotificationsModalOpen(false);
-                            openPeerProfile(
-                              n.senderName || n.senderId || 'Operator',
-                              n.senderId,
-                              n.actionType === 'direct_message' ? 'message' : 'dossier'
-                            );
+                            openPeerProfile(n.senderName || n.senderId || 'Operator', n.senderId, 'dossier');
                           } else {
                             setSelectedDrawerAlert(n);
                           }
