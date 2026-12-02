@@ -10021,7 +10021,12 @@ export function App() {
         setSelectedCircuitImage(snappedDataUrl);
         const preAi = await analyzeImageObjectBeforeAi(snappedDataUrl, 'live_camera', 'live_camera_snap.jpg');
         setPreAiObjectResult(preAi);
-        handleStartInspection(snappedDataUrl, preAi);
+        // Route every live camera snapshot through the authenticated FastAPI/Gemini inspection.
+        // Local optical heuristics must never create a synthetic "verified" diagnosis.
+        setScanResult(null);
+        setCoreDiagnostic(null);
+        setRepairUnlocked(false);
+        await handleRunFastApiInspectScan(snappedDataUrl);
       }
     } catch {
       triggerToast('⚠️ Could not capture frame from live camera.');
@@ -10287,6 +10292,9 @@ export function App() {
       stopLiveCameraStream();
     }
     sound.playClick();
+    setScanResult(null);
+    setCoreDiagnostic(null);
+    setRepairUnlocked(false);
     setIsScanning(true);
     setScanProgress(20);
     const frameToScan = overrideBase64 || selectedCircuitImage;
@@ -18740,7 +18748,7 @@ export function App() {
                     boxShadow: (scanResult || coreDiagnostic)
                       ? '0 8px 24px rgba(56, 189, 248, 0.2)'
                       : 'none',
-                    display: 'flex',
+                    display: coreDiagnostic?.status === 'SUCCESS' && coreDiagnostic?.fault_detected === true && coreDiagnostic?.vision_analysis?.board_condition === 'DEFECTIVE' ? 'flex' : 'none',
                     flexDirection: 'column',
                     gap: '12px'
                   }}
@@ -18750,10 +18758,10 @@ export function App() {
                       <AlertTriangle style={{ width: '18px', height: '18px', color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8' }} />
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: darkModeTheme ? '#ffffff' : '#0f172a', letterSpacing: '0.6px' }}>
-                          CIRCUIT DEFECT IDENTIFIED
+                          TECHNICIAN REVIEW — VISUAL FINDING
                         </div>
                         <div style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8' }}>
-                          Voice Explainer Audio &amp; Text Synchronization Feed
+                          Only findings confirmed by the live backend inspection are shown
                         </div>
                       </div>
                     </div>
@@ -18769,7 +18777,7 @@ export function App() {
                         color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8'
                       }}
                     >
-                      {(scanResult || coreDiagnostic) ? 'DEFECT VERIFIED' : 'AWAITING INSPECTION'}
+                      {'BACKEND FINDING — REVIEW REQUIRED'}
                     </span>
                   </div>
 
@@ -18778,10 +18786,10 @@ export function App() {
                       {/* Identified Defect Box */}
                       <div style={{ padding: '10px 12px', borderRadius: '8px', background: darkModeTheme ? '#090d16' : '#f1f5f9', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
                         <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Identified Defect &amp; Hardware Target
+                          Visible Finding (Requires Technician Review)
                         </div>
                         <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: '#38bdf8' }}>
-                          {scanResult?.detectedFaults || coreDiagnostic?.vision_analysis?.detected_anomaly || coreDiagnostic?.vision_analysis?.fault_tag || 'Pin 4 solder joint bridging anomaly'}
+                          {coreDiagnostic?.vision_analysis?.detected_anomaly || coreDiagnostic?.vision_analysis?.fault_tag || 'No specific visible finding was returned.'}
                         </div>
                       </div>
 
@@ -18791,33 +18799,33 @@ export function App() {
                           Diagnostic Anomaly Explanation
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#cbd5e1' : '#334155', lineHeight: 1.5 }}>
-                          {scanResult?.details || coreDiagnostic?.circuit_reasoning?.knowledge_base_reference || 'Micro-void air pocket identified with excessive solder causing thermal bridging across Pin 4 and Pin 5.'}
+                          {coreDiagnostic?.technical_findings || coreDiagnostic?.simple_explanation || 'No additional diagnostic explanation was returned by the backend.'}
                         </div>
                       </div>
 
                       {/* Recommended Repair Steps Box */}
                       <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
                         <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#34d399', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Actionable Repair &amp; Remediation Steps
+                          Safe Next Action
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#a7f3d0' : '#065f46', lineHeight: 1.5 }}>
-                          {scanResult?.remediationSteps || (coreDiagnostic?.circuit_reasoning?.repair_steps ? coreDiagnostic.circuit_reasoning.repair_steps.join(', ') : 'Apply RMA flux along the bridge, set soldering iron to 245 degrees Celsius, draw bridge away using copper braid, and inspect for clean clearance.')}
+                          Do not attempt a hands-on repair based on this camera result. Stop using the equipment if a fault is suspected and have a qualified technician inspect it.
                         </div>
                       </div>
 
                       {/* Safety & Confidence Meters */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
                         <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VERIFIED CONFIDENCE</div>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VISION MODEL CONFIDENCE</div>
                           <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
-                            {scanResult?.confidence || (coreDiagnostic?.vision_analysis?.vision_confidence_score ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : '99.4%')}
+                            {typeof coreDiagnostic?.vision_analysis?.vision_confidence_score === 'number' ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : 'Not reported'}
                           </div>
                         </div>
 
                         <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ZERO-ENERGY STATE</div>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ELECTRICAL SAFETY</div>
                           <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#10b981' }}>
-                            MANDATORY (LDL)
+                            Not verified by camera
                           </div>
                         </div>
                       </div>
@@ -18844,16 +18852,16 @@ export function App() {
                         }}
                       >
                         <Volume2 style={{ width: '14px', height: '14px' }} />
-                        <span>{isSpeakingVoice ? 'Speaking Defect & Repair Instructions... (Tap to Replay)' : '🔊 Read Defect & Repair Instructions Aloud'}</span>
+                        <span>{isSpeakingVoice ? 'Speaking inspection finding... (Tap to Replay)' : '🔊 Read Inspection Finding Aloud'}</span>
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                        No snapshot or inspection has been submitted yet. Snap a picture with your live camera sensor or upload an image above, then tap <strong>Run Verification</strong>.
+                        No backend-confirmed defect is available to display. Capture a new image with the live rear camera and run the online inspection.
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#38bdf8', fontFamily: 'monospace' }}>
-                        ℹ️ When you tap Play Voice Explainer now, the voice will welcome you and guide you to snap a picture. After inspection completes, it reads the identified defect, explanation, and repair instructions.
+                        Hands-on repair instructions are not generated or spoken by this screen.
                       </div>
                     </div>
                   )}
@@ -29234,44 +29242,84 @@ export function App() {
                 </div>
               </div>
 
-              {/* DEVICE SHARE / COPY LINK */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    sound.playClick();
+                    try {
+                      await navigator.clipboard.writeText(shareTargetPost.content || '');
+                      triggerToast('Post text copied.');
+                    } catch {
+                      triggerToast('Could not copy the post text. Please try again.');
+                    }
+                  }}
+                  style={{
+                    width: '100%', padding: '11px 12px', borderRadius: '10px',
+                    background: darkModeTheme ? '#161b26' : '#f1f5f9',
+                    border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
+                    color: darkModeTheme ? '#ffffff' : '#0f172a',
+                    fontSize: '11.5px', fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
+                  }}
+                >
+                  Copy text
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    sound.playClick();
+                    const shareUrl = new URL(window.location.href);
+                    shareUrl.searchParams.set('post', String(shareTargetPost.id));
+                    try {
+                      await navigator.clipboard.writeText(shareUrl.toString());
+                      triggerToast('Post link copied.');
+                    } catch {
+                      triggerToast('Could not copy the post link. Please try again.');
+                    }
+                  }}
+                  style={{
+                    width: '100%', padding: '11px 12px', borderRadius: '10px',
+                    background: darkModeTheme ? '#161b26' : '#f1f5f9',
+                    border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
+                    color: darkModeTheme ? '#ffffff' : '#0f172a',
+                    fontSize: '11.5px', fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
+                  }}
+                >
+                  Copy link
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={async () => {
                   sound.playClick();
-                  const shareUrl = window.location.origin;
-                  const shareText = `⚡ CHIXUS Post by ${shareTargetPost.author}:\n"${shareTargetPost.content}"\n${shareUrl}`;
-                  try {
-                    if (navigator.clipboard) {
-                      await navigator.clipboard.writeText(shareText);
-                    }
-                  } catch {}
+                  const shareUrl = new URL(window.location.href);
+                  shareUrl.searchParams.set('post', String(shareTargetPost.id));
                   if (typeof navigator !== 'undefined' && navigator.share) {
                     try {
                       await navigator.share({
                         title: `CHIXUS Post by ${shareTargetPost.author}`,
                         text: shareTargetPost.content,
-                        url: shareUrl
+                        url: shareUrl.toString()
                       });
                     } catch {}
+                  } else {
+                    try {
+                      await navigator.clipboard.writeText(shareUrl.toString());
+                      triggerToast('Post link copied.');
+                    } catch {
+                      triggerToast('Could not share this post. Please try again.');
+                    }
                   }
                   setIsShareDrawerOpen(false);
-                  triggerToast('⚡ Shared via Device Share!');
                 }}
                 style={{
-                  width: '100%',
-                  padding: '11px 12px',
-                  borderRadius: '10px',
-                  background: darkModeTheme ? '#161b26' : '#f1f5f9',
-                  border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
-                  color: darkModeTheme ? '#ffffff' : '#0f172a',
-                  fontSize: '11.5px',
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold',
-                  cursor: 'pointer'
+                  width: '100%', padding: '11px 12px', borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
+                  border: '1px solid #38bdf8', color: '#ffffff', fontSize: '11.5px',
+                  fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
                 }}
               >
-                Share via Device / Copy Text
+                Share post
               </button>
             </div>
           </div>
