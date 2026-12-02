@@ -80,7 +80,7 @@ import {
 } from './components/CloudDisconnectedFallback';
 import DesktopQorvexPanel from './components/DesktopQorvexPanel';
 import PostDraftStatusBar, { type PostComposerDraft } from './components/PostDraftStatusBar';
-import { generateBoardSpecimenDataUrl, type BoardDigitalTwin } from './data/boardRegistry';
+import type { BoardDigitalTwin } from './data/boardRegistry';
 import { tr, isRtlLanguage } from './i18n/translations';
 import { sharedNetworkConnectivityMonitor } from './services/networkConnectivityService';
 import {
@@ -4991,17 +4991,7 @@ export function App() {
 
   // Inspector Diagnostics State (Live Optical Camera + Pre-AI Object Detection + Spoken Tribal Voice)
   const [selectedCircuitImage, setSelectedCircuitImage] = useState<string | null>(null);
-  const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
   const [linkedBoard, setLinkedBoard] = useState<BoardDigitalTwin | null>(null);
-  const [linkedBoardPayload, setLinkedBoardPayload] = useState<string>('');
-  const [isThermalOverlayEnabled, setIsThermalOverlayEnabled] = useState<boolean>(false);
-  const [thermalPalette, setThermalPalette] = useState<ThermalPalette>('ironbow');
-  const [thermalOpacity, setThermalOpacity] = useState<number>(0.68);
-  const [thermalThresholdOnly, setThermalThresholdOnly] = useState<boolean>(false);
-  const [detectedThermalHotspots, setDetectedThermalHotspots] = useState<DetectedThermalHotspot[]>([]);
-  const [thermalPeakTempC, setThermalPeakTempC] = useState<number | null>(null);
-  const [thermalAvgTempC, setThermalAvgTempC] = useState<number | null>(null);
-  const [focusedThermalHotspotId, setFocusedThermalHotspotId] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanResult, setScanResult] = useState<{
@@ -5013,7 +5003,6 @@ export function App() {
     detectedFaults?: string;
     remediationSteps?: string;
   } | null>(null);
-  const inspectorFileInputRef = useRef<HTMLInputElement>(null);
   const [isLiveCameraActive, setIsLiveCameraActive] = useState<boolean>(false);
   const [cameraInspectMode, setCameraInspectMode] = useState<'snapshot' | 'spatial_pan'>('snapshot');
   const [isSpatialScanning, setIsSpatialScanning] = useState<boolean>(false);
@@ -11006,31 +10995,6 @@ export function App() {
     );
   };
 
-  const handleCircuitImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const isCameraCaptureAttr = e.target.getAttribute('capture') !== null;
-      const sourceType: 'live_camera' | 'uploaded_file' = isCameraCaptureAttr ? 'live_camera' : 'uploaded_file';
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const rawDataUrl = reader.result as string;
-        stopLiveCameraStream();
-        setSelectedCircuitImage(rawDataUrl);
-        const preAi = await analyzeImageObjectBeforeAi(rawDataUrl, sourceType, file.name);
-        setPreAiObjectResult(preAi);
-        if (isCameraCaptureAttr) {
-          // A camera-captured file must use the same live Gemini backend as the live preview.
-          setScanResult(null);
-          setCoreDiagnostic(null);
-          setRepairUnlocked(false);
-          await handleRunFastApiInspectScan(rawDataUrl);
-        } else {
-          triggerToast('📂 Image preview loaded. For an AI diagnosis, use the live rear-camera capture.');
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  };
 
   // -------------------------------------------------------------
   // WhatsApp-Style Messaging, 3-Second Hold & CHIXUS AI Bot Handlers
@@ -16703,16 +16667,7 @@ export function App() {
                   transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
                 }}
               >
-                <input
-                  ref={inspectorFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    handleCircuitImageUpload(e);
-                    e.target.value = '';
-                  }}
-                />
+>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
