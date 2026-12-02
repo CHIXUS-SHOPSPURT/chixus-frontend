@@ -3733,6 +3733,19 @@ export function App() {
     return [];
   });
 
+  // Open a shared post permalink directly in the Feed after its data is available.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sharedPostId = new URLSearchParams(window.location.search).get('post');
+    if (!sharedPostId) return;
+    setActiveTab('feed');
+    const frameId = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`chixus-post-${sharedPostId}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [posts, onboardStage]);
+
   // Live ticker every 5 seconds so post relative timestamps ("seconds ago", "minutes ago", "hours ago", etc.) update automatically
   useEffect(() => {
     const timer = setInterval(() => {
@@ -16054,6 +16067,7 @@ export function App() {
                   return (
                   <div
                     key={post.id}
+                    id={`chixus-post-${post.id}`}
                     className={`feed-card-lift relative flex flex-col gap-3 overflow-hidden rounded-2xl border p-4 shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-all ${
                       darkModeTheme
                         ? 'border-slate-700/60 bg-[#0d131f]'
