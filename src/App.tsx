@@ -7954,9 +7954,8 @@ export function App() {
           credentials: 'include',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            sender_username: myId,
             recipient_node_id: cleanTargetId,
-            message_body: cleanMsg
+            message_text: cleanMsg
           })
         }).catch(() => null);
         const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
@@ -8504,6 +8503,10 @@ export function App() {
                 from_name: m.from_name || m.sender_name || m.sender_username || m.from_id || '',
                 to_name: m.to_name || m.recipient_name || m.recipient_node_id || m.to_id || '',
                 text: m.text || m.message_body || m.message || '',
+                imageAttachment: m.imageAttachment || m.image_attachment || undefined,
+                audioAttachment: m.audioAttachment || m.audio_attachment || undefined,
+                audioTranscript: m.audioTranscript || m.audio_transcript || undefined,
+                fileAttachment: m.fileAttachment || m.file_attachment || undefined,
                 created_at: Number(m.created_at || m.createdAt) || Date.now()
               };
               if (!dmMap.has(normalizedDm.id)) dmMap.set(normalizedDm.id, normalizedDm);
@@ -8596,10 +8599,15 @@ export function App() {
                   contactId: targetContactId,
                   sender: 'them',
                   text: String(dm.text || ''),
+                  imageAttachment: dm.imageAttachment,
+                  audioAttachment: dm.audioAttachment,
+                  audioTranscript: dm.audioTranscript,
+                  fileAttachment: dm.fileAttachment,
                   timestamp: new Date(Number(dm.created_at) || Date.now()).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit'
-                  })
+                  }),
+                  deliveryStatus: dm.deliveryStatus || 'delivered'
                 }
               ];
             });
@@ -11977,9 +11985,12 @@ export function App() {
               credentials: 'include',
               headers: getAuthHeaders(),
               body: JSON.stringify({
-                sender_username: myOpId,
                 recipient_node_id: cleanTargetId,
-                message_body: displayMsgText
+                message_text: cleanChatText,
+                image_attachment: attachedImg || null,
+                audio_attachment: attachedAudio || null,
+                audio_transcript: attachedAudioTrans || null,
+                file_attachment: attachedFile || null
               })
             }).catch(() => null);
             const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
