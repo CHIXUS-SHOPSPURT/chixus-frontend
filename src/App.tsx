@@ -7889,8 +7889,6 @@ export function App() {
       text: cleanMsg,
       created_at: nowMs
     };
-    const compactAv = myAv.length < 2000 ? myAv : '';
-
     // Save in IndexedDB + localStorage cross-account direct messages queue + notification queue
     try {
       const idbDms = (await localforage.getItem<any[]>('chixus_idb_global_direct_messages_v2').catch(() => null)) || [];
@@ -7954,9 +7952,8 @@ export function App() {
           credentials: 'include',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            sender_username: myId,
             recipient_node_id: cleanTargetId,
-            message_body: cleanMsg
+            message_text: cleanMsg
           })
         }).catch(() => null);
         const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
@@ -7966,22 +7963,6 @@ export function App() {
             prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
           );
         }
-        await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            to_id: cleanTargetId,
-            from_id: myId,
-            from_name: myName,
-            from_avatar: compactAv || undefined,
-            type: 'direct_message',
-            category: 'direct_message',
-            title: `💬 New Message from ${myName} (${myId})`,
-            detail: `"${cleanMsg}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
-            body: cleanMsg
-          })
-        }).catch(() => {});
       }
     } catch {}
 
@@ -8504,6 +8485,10 @@ export function App() {
                 from_name: m.from_name || m.sender_name || m.sender_username || m.from_id || '',
                 to_name: m.to_name || m.recipient_name || m.recipient_node_id || m.to_id || '',
                 text: m.text || m.message_body || m.message || '',
+                imageAttachment: m.imageAttachment || m.image_attachment || undefined,
+                audioAttachment: m.audioAttachment || m.audio_attachment || undefined,
+                audioTranscript: m.audioTranscript || m.audio_transcript || undefined,
+                fileAttachment: m.fileAttachment || m.file_attachment || undefined,
                 created_at: Number(m.created_at || m.createdAt) || Date.now()
               };
               if (!dmMap.has(normalizedDm.id)) dmMap.set(normalizedDm.id, normalizedDm);
@@ -8596,10 +8581,15 @@ export function App() {
                   contactId: targetContactId,
                   sender: 'them',
                   text: String(dm.text || ''),
+                  imageAttachment: dm.imageAttachment,
+                  audioAttachment: dm.audioAttachment,
+                  audioTranscript: dm.audioTranscript,
+                  fileAttachment: dm.fileAttachment,
                   timestamp: new Date(Number(dm.created_at) || Date.now()).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit'
-                  })
+                  }),
+                  deliveryStatus: dm.deliveryStatus || 'delivered'
                 }
               ];
             });
@@ -11903,7 +11893,7 @@ export function App() {
       logUserActivity(`Sent message to ${targetName}: "${displayMsgText.slice(0, 60)}"`);
 
       // Dispatch real cross-account direct message & notification to recipient operator (no fake auto-reply!)
-      if (displayMsgText) {
+      if (cleanChatText || attachedImg || attachedFile || attachedAudio) {
         const fullDmObj = {
           id: msgId,
           from_id: myOpId,
@@ -11912,6 +11902,10 @@ export function App() {
           to_id: cleanTargetId,
           to_name: targetName,
           text: displayMsgText,
+          imageAttachment: attachedImg,
+          audioAttachment: attachedAudio,
+          audioTranscript: attachedAudioTrans,
+          fileAttachment: attachedFile,
           created_at: nowMs
         };
         const compactAv = myAv.length < 2000 ? myAv : '';
@@ -11977,9 +11971,12 @@ export function App() {
               credentials: 'include',
               headers: getAuthHeaders(),
               body: JSON.stringify({
-                sender_username: myOpId,
                 recipient_node_id: cleanTargetId,
-                message_body: displayMsgText
+                message_text: cleanChatText,
+                image_attachment: attachedImg || null,
+                audio_attachment: attachedAudio || null,
+                audio_transcript: attachedAudioTrans || null,
+                file_attachment: attachedFile || null
               })
             }).catch(() => null);
             const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
@@ -11989,22 +11986,6 @@ export function App() {
                 prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
               );
             }
-            await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
-              method: 'POST',
-              credentials: 'include',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({
-                to_id: cleanTargetId,
-                from_id: myOpId,
-                from_name: myName,
-                from_avatar: compactAv || undefined,
-                type: 'direct_message',
-                category: 'direct_message',
-                title: `💬 New Message from ${myName} (${myOpId})`,
-                detail: `"${displayMsgText}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
-                body: displayMsgText
-              })
-            }).catch(() => {});
           }
         } catch {}
       }
