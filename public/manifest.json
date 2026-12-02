@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "CHIXUS Visual Fault Inspector",
+  "name": "CHIXUS",
   "short_name": "CHIXUS",
-  "description": "CHIXUS sovereign decentralized electronics verification network, optical solder fault inspector, and operator profile matrix.",
+  "description": "CHIXUS",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
