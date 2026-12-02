@@ -11894,46 +11894,40 @@ export function App() {
         {
           id: 'step-1',
           label: attachedImg
-            ? 'Scanning attached image frame'
+            ? 'Understanding the attached image'
             : attachedFile
-            ? `Reading file: ${attachedFile.name}`
+            ? `Reading attached file: ${attachedFile.name}`
             : attachedAudio
-            ? 'Processing operator voice note'
-            : 'Analyzing prompt & intent',
+            ? 'Processing your voice note'
+            : 'Understanding your question',
           detail: cleanChatText
             ? `"${cleanChatText.slice(0, 48)}${cleanChatText.length > 48 ? '...' : ''}"`
-            : 'Extracting multimodal payload...',
+            : 'Reading the message and available attachments',
           status: 'active'
         },
         {
           id: 'step-2',
-          label: 'Syncing live CHIXUS telemetry & engineering context',
-          detail: 'Checking active feed, hardware logs & node profile',
+          label: 'Processing with CHIXUS AI',
+          detail: 'Sending the request and waiting for the assistant response',
           status: 'pending'
         },
         {
           id: 'step-3',
-          label: 'Formulating verified answer',
-          detail: 'Structuring practical steps & technical clarity',
+          label: 'Preparing your answer',
+          detail: 'Formatting the returned response for this conversation',
           status: 'pending'
         }
       ];
       setQorvexThinkingSteps(initialSteps);
       setIsChixusAiTyping(true);
 
-      let stepCursor = 0;
-      const thinkingInterval = window.setInterval(() => {
-        stepCursor += 1;
-        setQorvexThinkingSteps((prev) =>
-          prev.map((step, idx) => {
-            if (idx < stepCursor) return { ...step, status: 'done' as const };
-            if (idx === stepCursor) return { ...step, status: 'active' as const };
-            return { ...step, status: 'pending' as const };
-          })
-        );
-      }, 550);
-
       const liveContext = buildLiveAppContext();
+      setQorvexThinkingSteps((prev) =>
+        prev.map((step, idx) => ({
+          ...step,
+          status: idx === 0 ? 'done' as const : idx === 1 ? 'active' as const : 'pending' as const
+        }))
+      );
       const promptForAi =
         cleanChatText ||
         (attachedAudioTrans
@@ -11956,8 +11950,15 @@ export function App() {
           attachedFile,
           attachedAudio
         );
+        setQorvexThinkingSteps((prev) =>
+          prev.map((step, idx) => ({
+            ...step,
+            status: idx < 2 ? 'done' as const : 'active' as const
+          }))
+        );
+        // Briefly show the real response-preparation stage before rendering the answer.
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 350));
       } finally {
-        window.clearInterval(thinkingInterval);
         setIsChixusAiTyping(false);
         setQorvexThinkingSteps([]);
       }
@@ -19795,7 +19796,7 @@ export function App() {
                             style={{ width: '14px', height: '14px', color: '#38bdf8', flexShrink: 0 }}
                           />
                           <span style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', color: '#f8fafc', letterSpacing: '0.4px' }}>
-                            Qorvex is thinking live...
+                            Qorvex is working on your request...
                           </span>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
