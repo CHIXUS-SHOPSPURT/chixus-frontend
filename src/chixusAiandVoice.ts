@@ -1040,14 +1040,20 @@ export function buildSpokenTribeNarrative(
 
     spokenContent = `Preliminary image observation: ${fault}. ${explanation}. This is not a verified diagnosis and does not confirm electrical safety. Do not open or touch the equipment. Ask a qualified technician to inspect it. The displayed model score is ${conf} and is not proof of safety.`;
   } else if (liveDiagnostic && liveDiagnostic.vision_analysis) {
-    const healthy = liveDiagnostic.status === 'NO_FAULT_DETECTED' ||
-      liveDiagnostic.vision_analysis.board_condition === 'HEALTHY_INTACT';
+    const boardState = liveDiagnostic.vision_analysis.board_condition;
+    const healthy = liveDiagnostic.status === 'NO_FAULT_DETECTED' || boardState === 'HEALTHY_INTACT';
+    const noTarget = boardState === 'NO_TARGET';
+    const inconclusive = liveDiagnostic.inspection_status === 'INCONCLUSIVE' || boardState === 'INCONCLUSIVE';
     const fault = liveDiagnostic.vision_analysis.detected_anomaly || liveDiagnostic.vision_analysis.fault_tag || 'No specific visible finding was returned';
     const conf = typeof liveDiagnostic.vision_analysis.vision_confidence_score === 'number'
       ? `${Math.round(liveDiagnostic.vision_analysis.vision_confidence_score * 100)} percent`
       : 'not reported';
 
-    spokenContent = healthy
+    spokenContent = noTarget
+      ? 'I could not identify electrical equipment or a circuit board in this camera frame. No diagnosis was made. Please point the rear camera at the actual equipment and capture again.'
+      : inconclusive
+      ? `The image does not provide enough clear evidence for a reliable assessment. No fault was confirmed. Capture a clearer view or ask a qualified technician to inspect it. The model score is ${conf}; it is not a safety certification.`
+      : healthy
       ? `The camera did not identify a clear visible fault. This does not confirm that the equipment is electrically safe. If symptoms continue, stop using the equipment and ask a qualified technician to inspect it. The model score is ${conf}; it is not a safety certification.`
       : `The inspection returned a possible visible finding: ${fault}. The camera cannot confirm the internal condition or electrical safety. Do not open or touch the equipment. Stop using it if a fault is suspected and ask a qualified technician to inspect it. The model score is ${conf}; it is not proof of a verified repair diagnosis.`;
   } else {
