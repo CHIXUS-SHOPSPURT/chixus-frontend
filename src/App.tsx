@@ -17303,9 +17303,7 @@ export function App() {
                           pointerEvents: 'none'
                         }}
                       >
-                        {isThermalOverlayEnabled
-                          ? `🔥 THERMAL OVERLAY (${thermalPalette.toUpperCase()})`
-                          : '📸 OPTICAL SENSOR CAPTURE'}
+                        '📸 OPTICAL SENSOR CAPTURE'
                       </span>
                     </div>
                   ) : (
