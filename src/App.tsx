@@ -7965,22 +7965,6 @@ export function App() {
             prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
           );
         }
-        await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            to_id: cleanTargetId,
-            from_id: myId,
-            from_name: myName,
-            from_avatar: compactAv || undefined,
-            type: 'direct_message',
-            category: 'direct_message',
-            title: `💬 New Message from ${myName} (${myId})`,
-            detail: `"${cleanMsg}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
-            body: cleanMsg
-          })
-        }).catch(() => {});
       }
     } catch {}
 
@@ -12000,22 +11984,6 @@ export function App() {
                 prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: serverStatus } : m))
               );
             }
-            await fetch(API_ENDPOINTS.NOTIFICATIONS(), {
-              method: 'POST',
-              credentials: 'include',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({
-                to_id: cleanTargetId,
-                from_id: myOpId,
-                from_name: myName,
-                from_avatar: compactAv || undefined,
-                type: 'direct_message',
-                category: 'direct_message',
-                title: `💬 New Message from ${myName} (${myOpId})`,
-                detail: `"${displayMsgText}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
-                body: displayMsgText
-              })
-            }).catch(() => {});
           }
         } catch {}
       }
