@@ -65,9 +65,7 @@ import {
   Video,
   Home,
   MoreHorizontal,
-  QrCode,
-  Upload,
-  Flame
+  Upload
 } from 'lucide-react';
 import SettingsDrawerSplitView from './components/SettingsDrawerSplitView';
 import HelpCenterDrawerSplitView from './components/HelpCenterDrawerSplitView';
@@ -4991,7 +4989,7 @@ export function App() {
 
   // Inspector Diagnostics State (Live Optical Camera + Pre-AI Object Detection + Spoken Tribal Voice)
   const [selectedCircuitImage, setSelectedCircuitImage] = useState<string | null>(null);
-  const [linkedBoard, setLinkedBoard] = useState<BoardDigitalTwin | null>(null);
+  const [linkedBoard] = useState<BoardDigitalTwin | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanResult, setScanResult] = useState<{
@@ -17226,9 +17224,7 @@ export function App() {
                           position: 'absolute',
                           top: '8px',
                           left: '8px',
-                          background: isThermalOverlayEnabled
-                            ? 'rgba(217, 119, 6, 0.92)'
-                            : 'rgba(5, 150, 105, 0.9)',
+                          background: 'rgba(5, 150, 105, 0.9)',
                           border: '1px solid #ffffff',
                           color: '#ffffff',
                           fontSize: '9.5px',
@@ -17240,7 +17236,7 @@ export function App() {
                           pointerEvents: 'none'
                         }}
                       >
-                        '📸 OPTICAL SENSOR CAPTURE'
+                        📸 OPTICAL SENSOR CAPTURE
                       </span>
                     </div>
                   ) : (
