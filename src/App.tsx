@@ -18376,7 +18376,7 @@ export function App() {
                                 CIRCUIT DEFECT IDENTIFIED
                               </div>
                               <div style={{ fontSize: '10.5px', fontFamily: 'monospace', color: '#38bdf8' }}>
-                                Component: {coreDiagnostic.vision_analysis.component_identifier || 'IC-PWR-QFN24'} &bull; Fault ID: {coreDiagnostic.circuit_reasoning?.matched_fault_id || 'FLT-BRG-4920'}
+                                Component: {coreDiagnostic.vision_analysis.component_identifier || 'IC-PWR-QFN24'} &bull; Fault ID: {coreDiagnostic.circuit_reasoning?.matched_fault_id || 'Not identified'}
                               </div>
                             </div>
                           </div>
@@ -18402,7 +18402,7 @@ export function App() {
                             <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#34d399' }}>
                               {coreDiagnostic.circuit_reasoning
                                 ? `${(coreDiagnostic.circuit_reasoning.reasoning_confidence_score * 100).toFixed(1)}%`
-                                : '96.5%'}
+                                 : 'Not reported'}
                             </div>
                           </div>
                         </div>
@@ -18425,7 +18425,7 @@ export function App() {
                           >
                             <Zap style={{ width: '14px', height: '14px', color: '#38bdf8', flexShrink: 0 }} />
                             <span>
-                              Live camera streaming active (circuit reasoning locked). Tap &quot;Capture &amp; Inspect&quot; shutter button to freeze frame and unlock full Stage 2 DeepSeek repair protocol and safety test steps.
+                              Live camera stream is active. Capture a frame to request a Gemini visual assessment. Hands-on repair instructions are not provided.
                             </span>
                           </div>
                         ) : repairUnlocked && (
@@ -18447,7 +18447,7 @@ export function App() {
                               <div>
                                 <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>COMPONENT PART NO:</span>
                                 <span style={{ color: '#ffffff', fontWeight: 900 }}>
-                                  {coreDiagnostic.vision_analysis.component_identifier || 'IC-PWR-QFN24-BGA'}
+                                  {coreDiagnostic.vision_analysis.component_identifier || 'Not identified'}
                                 </span>
                               </div>
                               <div>
@@ -18457,19 +18457,19 @@ export function App() {
                                 </span>
                               </div>
                               <div>
-                                <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>REWORK STANDARD:</span>
+                                <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>REFERENCE STANDARD:</span>
                                 <span style={{ color: '#34d399', fontWeight: 900 }}>
-                                  {coreDiagnostic.circuit_reasoning?.knowledge_base_reference || 'IPC-A-610G Class 3'}
+                                  {coreDiagnostic.circuit_reasoning?.knowledge_base_reference || 'Not returned by backend'}
                                 </span>
                               </div>
                             </div>
 
-                            {/* Full Stage 2 DeepSeek Step-by-Step Remediation Protocol */}
+                            {/* Full Technician Review */}
                             {repairUnlocked && coreDiagnostic.circuit_reasoning?.repair_steps && coreDiagnostic.circuit_reasoning.repair_steps.length > 0 ? (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: '#090a0d', padding: '14px', borderRadius: '8px', border: '1px solid #1f232d' }}>
                                 <div style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', color: '#34d399', letterSpacing: '0.4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                   <CheckCircle2 style={{ width: '15px', height: '15px', color: '#34d399' }} />
-                                  <span>STAGE 2 DEEPSEEK STEP-BY-STEP REPAIR PROTOCOL:</span>
+                                  <span>TECHNICIAN REVIEW REQUIRED:</span>
                                 </div>
                                 <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                   {coreDiagnostic.circuit_reasoning.repair_steps.map((step, idx) => (
@@ -18483,7 +18483,7 @@ export function App() {
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#090a0d', padding: '12px 14px', borderRadius: '8px', border: '1px solid #1f232d' }}>
                                 <Lock style={{ width: '16px', height: '16px', color: '#94a3b8' }} />
                                 <span style={{ fontSize: '10.5px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                                  Repair steps locked during live stream. Capture snapshot or tap <strong>RUN SCAN</strong> to unlock Stage 2 DeepSeek repair protocol.
+                                  Hands-on repair instructions are not provided by CHIXUS Inspect. Ask a qualified technician to assess the equipment.
                                 </span>
                               </div>
                             )}
@@ -18509,7 +18509,7 @@ export function App() {
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                                   <span style={{ color: '#38bdf8', fontWeight: 900 }}>[LDL]</span>
                                   <span>
-                                    <strong>Live-Dead-Live (LDL) Zero Energy Verification:</strong> Probe known live voltage reference with multimeter, confirm 0.00V zero-energy potential across component pads, and re-verify multimeter on live source per IEEE 1584 / NFPA 70E.
+                                    <strong>Live-Dead-Live (LDL) Zero Energy Verification:</strong> Camera-based inspection cannot verify electrical isolation or zero-energy state. A qualified technician must perform all required safety checks.
                                   </span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
