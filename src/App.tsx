@@ -9908,98 +9908,16 @@ export function App() {
   // -------------------------------------------------------------
   // Diagnostic Scan Handlers (Live Snap + Pre-AI Object Detection + Spoken Tribal Voice)
   // -------------------------------------------------------------
-  const handleStartInspection = (overrideImage?: string, overridePreAi?: PreAiObjectDetectionResult) => {
+  const handleStartInspection = (overrideImage?: string) => {
     const targetImage = overrideImage || selectedCircuitImage;
     if (!targetImage) {
-      triggerToast('Please snap a live photo or select an image first!');
+      triggerToast('Capture the actual equipment with the live rear camera before running Inspect.');
       return;
     }
-    sound.playScan();
-    setIsScanning(true);
-    setScanProgress(10);
-    setScanResult(null);
-
-    const activePreAi = overridePreAi || preAiObjectResult;
-    const tribeQuery = customTribeInput.trim() || selectedTribeVoice;
-
-    let progress = 10;
-    const interval = setInterval(() => {
-      progress += 20;
-      setScanProgress(progress);
-      if (progress >= 100) {
-        clearInterval(interval);
-        setIsScanning(false);
-        sound.playSuccess();
-
-        // 100% Offline Edge-AI Pipeline (YOLOv8 Nano + Gemma 2-2B / RAG + Tribal Voice)
-        const localizedPack = getLocalizedTribeDiagnostics(tribeQuery, activePreAi || null, true);
-        const objLabel = localizedPack.detectedObjectClass;
-        const srcTag = localizedPack.sourceBadge;
-
-        const newResult = {
-          status: 'VERIFIED' as const,
-          label: localizedPack.statusLabel,
-          confidence: activePreAi?.confidenceScore || '99.8%',
-          voidRatio: '2.8%',
-          details: localizedPack.diagnosticDetails,
-          detectedFaults: localizedPack.detectedFaults,
-          remediationSteps: localizedPack.remediationSteps
-        };
-        setScanResult(newResult);
-        setSpokenTranscriptPreview(localizedPack.spokenText);
-        const nextCount = userInspectionsConducted + 1;
-        const scanDate = new Date();
-        const hours = scanDate.getHours();
-        const minutes = scanDate.getMinutes().toString().padStart(2, '0');
-        const period = hours >= 12 ? 'p.m.' : 'a.m.';
-        const displayHours = hours % 12 || 12;
-        const dateStr = `${(scanDate.getMonth() + 1).toString().padStart(2, '0')}/${scanDate.getDate().toString().padStart(2, '0')}/${scanDate.getFullYear()}`;
-        const formattedTimestamp = `${dateStr} ${displayHours}:${minutes} ${period}`;
-
-        const newLog: ScanLog = {
-          id: `CHX-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-          image: targetImage || 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=400',
-          timestamp: formattedTimestamp,
-          createdAt: scanDate.getTime(),
-          totalInspections: nextCount,
-          accuracy: newResult.confidence,
-          status: `${srcTag}: ${objLabel}`,
-          fileName: activePreAi?.sourceType === 'uploaded_file' ? 'uploaded_inspection_photo.jpg' : 'live_camera_snap.jpg',
-          boardId: linkedBoard?.boardId,
-          boardTitle: linkedBoard?.title
-        };
-
-        setScanLogs((prev) => {
-          const updated = [newLog, ...prev];
-          safeSaveScanLogsToLocalStorage(updated);
-          return updated;
-        });
-        saveScanLogToIndexedDB(newLog).catch(() => {});
-        setUserInspectionsConducted((prev) => {
-          const updated = (prev ?? 0) + 1;
-          try {
-            localStorage.setItem('chixus_inspections_conducted_v8', safeToString(updated, '0'));
-          } catch {}
-          return updated;
-        });
-        setUserAiScanAccuracy(newResult.confidence);
-        try {
-          localStorage.setItem('chixus_scan_accuracy_v8', newResult.confidence);
-        } catch {}
-        if (currentUserProfile) {
-          const updatedProfile = {
-            ...currentUserProfile,
-            inspectionsConducted: (currentUserProfile.inspectionsConducted || 0) + 1,
-            aiScanAccuracy: newResult.confidence
-          };
-          setCurrentUserProfile(updatedProfile);
-          safeSaveUserProfileToStorage(updatedProfile);
-        }
-        triggerToast(`🔬 ${srcTag}: ${objLabel} (${newResult.confidence})!`);
-        logUserActivity(`Ran hardware inspection in Inspect tab: ${srcTag} - ${objLabel} (${newResult.confidence})`);
-      }
-    }, 260);
+    // Never produce local/demo diagnoses. All Inspect results must come from the authenticated Gemini backend.
+    void handleRunFastApiInspectScan(targetImage);
   };
+
 
   const handleSnapLiveCameraAndVerify = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
@@ -10014,14 +9932,13 @@ export function App() {
       const canvas = document.createElement('canvas');
       const w = video.videoWidth || 640;
       const h = video.videoHeight || 480;
-      const maxDim = 720;
-      const scale = Math.min(1, maxDim / Math.max(w, h));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
+      // Preserve the camera's native frame dimensions to avoid unnecessary image blur.
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const snappedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const snappedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
         stopLiveCameraStream();
         setSelectedCircuitImage(snappedDataUrl);
         const preAi = await analyzeImageObjectBeforeAi(snappedDataUrl, 'live_camera', 'live_camera_snap.jpg');
@@ -10361,7 +10278,7 @@ export function App() {
           fileName: 'optical_spatial_scan.jpg',
           accuracy: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
           totalInspections: scanLogs.length + 1,
-          status: diag.status === 'NO_FAULT_DETECTED' ? 'VERIFIED' : diag.status === 'SUCCESS' ? 'DEFECT_FOUND' : 'WARNING',
+          status: diag.inspection_status === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : diag.status === 'NO_FAULT_DETECTED' ? 'NO_VISIBLE_FAULT' : diag.status === 'SUCCESS' ? 'POSSIBLE_VISIBLE_FAULT' : 'WARNING',
           label: diag.vision_analysis.detected_anomaly,
           confidence: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
           details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`,
@@ -10372,19 +10289,27 @@ export function App() {
         saveScanLogToIndexedDB(newLogEntry).catch(() => {});
         setUserInspectionsConducted((prev) => prev + 1);
 
-        if (diag.status === 'NO_FAULT_DETECTED') {
+        if (diag.inspection_status === 'INCONCLUSIVE' && diag.vision_analysis.board_condition === 'NO_TARGET') {
+          sound.playError();
+          setRepairUnlocked(false);
+          triggerToast('No equipment or circuit board was identified. Capture the actual equipment and try again.');
+        } else if (diag.inspection_status === 'INCONCLUSIVE') {
+          sound.playError();
+          setRepairUnlocked(false);
+          triggerToast('The image was inconclusive. No fault was confirmed; capture a clearer view or ask a qualified technician.');
+        } else if (diag.status === 'NO_FAULT_DETECTED') {
           sound.playSuccess();
           setRepairUnlocked(false);
-          triggerToast('🟢 Golden Board: Visually verified sound defect-free panel!');
+          triggerToast('No clear visible fault was identified. This is not an electrical safety clearance.');
         } else if (diag.status === 'SUCCESS') {
           sound.playSuccess();
           setRepairUnlocked(false);
           setUserFaultsIsolated((prev) => prev + 1);
-          triggerToast(`Possible visible fault: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
+          triggerToast(`Possible visible finding: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
         } else {
           sound.playError();
           setRepairUnlocked(false);
-          triggerToast('🚨 Safety Lockout: Escalated to Senior Engineer Dispatch Queue');
+          triggerToast('Inspection requires qualified technician review.');
         }
       } else {
         triggerToast('⚠️ Inspection scan request failed.');
