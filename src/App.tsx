@@ -10271,8 +10271,8 @@ export function App() {
           setCoreDiagnostic(diag);
           if (diag.status === 'SUCCESS') {
             sound.playSuccess();
-            setRepairUnlocked(true);
-            triggerToast(`✅ Stage 2 DeepSeek Repair Protocol Unlocked: ${diag.vision_analysis.detected_anomaly}`);
+            setRepairUnlocked(false);
+            triggerToast(`Possible visible finding returned: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
           } else if (diag.status === 'NO_FAULT_DETECTED') {
             sound.playSuccess();
             setRepairUnlocked(false);
@@ -10386,9 +10386,9 @@ export function App() {
           triggerToast('🟢 Golden Board: Visually verified sound defect-free panel!');
         } else if (diag.status === 'SUCCESS') {
           sound.playSuccess();
-          setRepairUnlocked(true);
+          setRepairUnlocked(false);
           setUserFaultsIsolated((prev) => prev + 1);
-          triggerToast(`⚡ Fault Detected: ${diag.vision_analysis.detected_anomaly}`);
+          triggerToast(`Possible visible fault: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
         } else {
           sound.playError();
           setRepairUnlocked(false);
@@ -11102,9 +11102,13 @@ export function App() {
         const preAi = await analyzeImageObjectBeforeAi(rawDataUrl, sourceType, file.name);
         setPreAiObjectResult(preAi);
         if (isCameraCaptureAttr) {
-          handleStartInspection(rawDataUrl, preAi);
+          // A camera-captured file must use the same live Gemini backend as the live preview.
+          setScanResult(null);
+          setCoreDiagnostic(null);
+          setRepairUnlocked(false);
+          await handleRunFastApiInspectScan(rawDataUrl);
         } else {
-          triggerToast(`📂 Uploaded picture analyzed: ${preAi.detectedObjectClass}`);
+          triggerToast('📂 Image preview loaded. For an AI diagnosis, use the live rear-camera capture.');
         }
       };
       reader.readAsDataURL(file);
@@ -17210,7 +17214,7 @@ export function App() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <CheckCircle2 style={{ width: '16px', height: '16px', color: '#ffffff' }} />
                             <span style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', letterSpacing: '0.4px' }}>
-                              HEALTHY_INTACT: Golden Board (Zero Defects Detected)
+                              NO VISIBLE DAMAGE IDENTIFIED
                             </span>
                           </div>
                           <span style={{ fontSize: '9px', fontFamily: 'monospace', background: '#064e3b', padding: '2px 6px', borderRadius: '4px', fontWeight: 800 }}>
@@ -18319,7 +18323,7 @@ export function App() {
                             </div>
                           </div>
                           <span className="tactical-emerald-capsule">
-                            OPTICAL PASS
+                            VISUAL CHECK ONLY
                           </span>
                         </div>
 
