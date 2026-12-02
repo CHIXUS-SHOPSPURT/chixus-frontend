@@ -1034,24 +1034,28 @@ export function buildSpokenTribeNarrative(
 
   let spokenContent = '';
   if (scanResult) {
-    const fault = scanResult.detectedFaults || scanResult.label || 'Solder anomaly detected';
-    const explanation = scanResult.details || 'Component optical analysis verified';
-    const fix = scanResult.remediationSteps || 'Check solder joint clearances and apply flux before rework';
-    const conf = scanResult.confidence || '99 percent';
+    const fault = scanResult.detectedFaults || scanResult.label || 'A possible visual irregularity';
+    const explanation = scanResult.details || 'The image has not been confirmed by the live inspection backend.';
+    const conf = scanResult.confidence || 'not reported';
 
-    spokenContent = `Inspection completed. Circuit defect identified: ${fault}. Anomaly details: ${explanation}. Actionable repair: ${fix}. Safety notice: Verify zero-energy state and disconnect power before soldering. Confirmed with ${conf} confidence.`;
+    spokenContent = `Preliminary image observation: ${fault}. ${explanation}. This is not a verified diagnosis and does not confirm electrical safety. Do not open or touch the equipment. Ask a qualified technician to inspect it. The displayed model score is ${conf} and is not proof of safety.`;
   } else if (liveDiagnostic && liveDiagnostic.vision_analysis) {
-    const fault = liveDiagnostic.vision_analysis.detected_anomaly || liveDiagnostic.vision_analysis.fault_tag || 'Live solder anomaly';
-    const comp = liveDiagnostic.vision_analysis.component_identifier || 'hardware component';
-    const conf = liveDiagnostic.vision_analysis.vision_confidence_score
+    const boardState = liveDiagnostic.vision_analysis.board_condition;
+    const healthy = liveDiagnostic.status === 'NO_FAULT_DETECTED' || boardState === 'HEALTHY_INTACT';
+    const noTarget = boardState === 'NO_TARGET';
+    const inconclusive = liveDiagnostic.inspection_status === 'INCONCLUSIVE' || boardState === 'INCONCLUSIVE';
+    const fault = liveDiagnostic.vision_analysis.detected_anomaly || liveDiagnostic.vision_analysis.fault_tag || 'No specific visible finding was returned';
+    const conf = typeof liveDiagnostic.vision_analysis.vision_confidence_score === 'number'
       ? `${Math.round(liveDiagnostic.vision_analysis.vision_confidence_score * 100)} percent`
-      : '98 percent';
-    const repairSteps = liveDiagnostic.circuit_reasoning?.repair_steps;
-    const fix = Array.isArray(repairSteps) && repairSteps.length > 0
-      ? repairSteps.join(', ')
-      : liveDiagnostic.circuit_reasoning?.remediation_action || 'Prepare rework area and verify electrical isolation';
+      : 'not reported';
 
-    spokenContent = `Live inspection update. Circuit defect identified on ${comp}: ${fault}. Remediation recommendation: ${fix}. Verified with ${conf} accuracy. Disconnect power before rework.`;
+    spokenContent = noTarget
+      ? 'I could not identify electrical equipment or a circuit board in this camera frame. No diagnosis was made. Please point the rear camera at the actual equipment and capture again.'
+      : inconclusive
+      ? `The image does not provide enough clear evidence for a reliable assessment. No fault was confirmed. Capture a clearer view or ask a qualified technician to inspect it. The model score is ${conf}; it is not a safety certification.`
+      : healthy
+      ? `The camera did not identify a clear visible fault. This does not confirm that the equipment is electrically safe. If symptoms continue, stop using the equipment and ask a qualified technician to inspect it. The model score is ${conf}; it is not a safety certification.`
+      : `The inspection returned a possible visible finding: ${fault}. The camera cannot confirm the internal condition or electrical safety. Do not open or touch the equipment. Stop using it if a fault is suspected and ask a qualified technician to inspect it. The model score is ${conf}; it is not proof of a verified repair diagnosis.`;
   } else {
     // Before inspection / no snapshot taken yet
     spokenContent = 'Hello, welcome to chixus visual inspection. Position your camera over the circuit board and tap Run Verification to begin the inspection workflow.';

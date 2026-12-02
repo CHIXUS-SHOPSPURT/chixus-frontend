@@ -65,9 +65,7 @@ import {
   Video,
   Home,
   MoreHorizontal,
-  QrCode,
-  Upload,
-  Flame
+  Upload
 } from 'lucide-react';
 import SettingsDrawerSplitView from './components/SettingsDrawerSplitView';
 import HelpCenterDrawerSplitView from './components/HelpCenterDrawerSplitView';
@@ -80,15 +78,7 @@ import {
 } from './components/CloudDisconnectedFallback';
 import DesktopQorvexPanel from './components/DesktopQorvexPanel';
 import PostDraftStatusBar, { type PostComposerDraft } from './components/PostDraftStatusBar';
-import BoardQrScannerModal from './components/BoardQrScannerModal';
-import LinkedBoardDossier from './components/LinkedBoardDossier';
-import {
-  ThermalViewportOverlay,
-  ThermalControlsBar,
-  type ThermalPalette,
-  type DetectedThermalHotspot
-} from './components/ThermalHeatmapOverlay';
-import { generateBoardSpecimenDataUrl, type BoardDigitalTwin } from './data/boardRegistry';
+import type { BoardDigitalTwin } from './data/boardRegistry';
 import { tr, isRtlLanguage } from './i18n/translations';
 import { sharedNetworkConnectivityMonitor } from './services/networkConnectivityService';
 import {
@@ -3733,6 +3723,19 @@ export function App() {
     return [];
   });
 
+  // Open a shared post permalink directly in the Feed after its data is available.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sharedPostId = new URLSearchParams(window.location.search).get('post');
+    if (!sharedPostId) return;
+    setActiveTab('feed');
+    const frameId = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`chixus-post-${sharedPostId}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [posts, onboardStage]);
+
   // Live ticker every 5 seconds so post relative timestamps ("seconds ago", "minutes ago", "hours ago", etc.) update automatically
   useEffect(() => {
     const timer = setInterval(() => {
@@ -4986,17 +4989,7 @@ export function App() {
 
   // Inspector Diagnostics State (Live Optical Camera + Pre-AI Object Detection + Spoken Tribal Voice)
   const [selectedCircuitImage, setSelectedCircuitImage] = useState<string | null>(null);
-  const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
-  const [linkedBoard, setLinkedBoard] = useState<BoardDigitalTwin | null>(null);
-  const [linkedBoardPayload, setLinkedBoardPayload] = useState<string>('');
-  const [isThermalOverlayEnabled, setIsThermalOverlayEnabled] = useState<boolean>(false);
-  const [thermalPalette, setThermalPalette] = useState<ThermalPalette>('ironbow');
-  const [thermalOpacity, setThermalOpacity] = useState<number>(0.68);
-  const [thermalThresholdOnly, setThermalThresholdOnly] = useState<boolean>(false);
-  const [detectedThermalHotspots, setDetectedThermalHotspots] = useState<DetectedThermalHotspot[]>([]);
-  const [thermalPeakTempC, setThermalPeakTempC] = useState<number | null>(null);
-  const [thermalAvgTempC, setThermalAvgTempC] = useState<number | null>(null);
-  const [focusedThermalHotspotId, setFocusedThermalHotspotId] = useState<string | null>(null);
+  const [linkedBoard] = useState<BoardDigitalTwin | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanResult, setScanResult] = useState<{
@@ -5008,7 +5001,6 @@ export function App() {
     detectedFaults?: string;
     remediationSteps?: string;
   } | null>(null);
-  const inspectorFileInputRef = useRef<HTMLInputElement>(null);
   const [isLiveCameraActive, setIsLiveCameraActive] = useState<boolean>(false);
   const [cameraInspectMode, setCameraInspectMode] = useState<'snapshot' | 'spatial_pan'>('snapshot');
   const [isSpatialScanning, setIsSpatialScanning] = useState<boolean>(false);
@@ -9903,98 +9895,16 @@ export function App() {
   // -------------------------------------------------------------
   // Diagnostic Scan Handlers (Live Snap + Pre-AI Object Detection + Spoken Tribal Voice)
   // -------------------------------------------------------------
-  const handleStartInspection = (overrideImage?: string, overridePreAi?: PreAiObjectDetectionResult) => {
+  const handleStartInspection = (overrideImage?: string) => {
     const targetImage = overrideImage || selectedCircuitImage;
     if (!targetImage) {
-      triggerToast('Please snap a live photo or select an image first!');
+      triggerToast('Capture the actual equipment with the live rear camera before running Inspect.');
       return;
     }
-    sound.playScan();
-    setIsScanning(true);
-    setScanProgress(10);
-    setScanResult(null);
-
-    const activePreAi = overridePreAi || preAiObjectResult;
-    const tribeQuery = customTribeInput.trim() || selectedTribeVoice;
-
-    let progress = 10;
-    const interval = setInterval(() => {
-      progress += 20;
-      setScanProgress(progress);
-      if (progress >= 100) {
-        clearInterval(interval);
-        setIsScanning(false);
-        sound.playSuccess();
-
-        // 100% Offline Edge-AI Pipeline (YOLOv8 Nano + Gemma 2-2B / RAG + Tribal Voice)
-        const localizedPack = getLocalizedTribeDiagnostics(tribeQuery, activePreAi || null, true);
-        const objLabel = localizedPack.detectedObjectClass;
-        const srcTag = localizedPack.sourceBadge;
-
-        const newResult = {
-          status: 'VERIFIED' as const,
-          label: localizedPack.statusLabel,
-          confidence: activePreAi?.confidenceScore || '99.8%',
-          voidRatio: '2.8%',
-          details: localizedPack.diagnosticDetails,
-          detectedFaults: localizedPack.detectedFaults,
-          remediationSteps: localizedPack.remediationSteps
-        };
-        setScanResult(newResult);
-        setSpokenTranscriptPreview(localizedPack.spokenText);
-        const nextCount = userInspectionsConducted + 1;
-        const scanDate = new Date();
-        const hours = scanDate.getHours();
-        const minutes = scanDate.getMinutes().toString().padStart(2, '0');
-        const period = hours >= 12 ? 'p.m.' : 'a.m.';
-        const displayHours = hours % 12 || 12;
-        const dateStr = `${(scanDate.getMonth() + 1).toString().padStart(2, '0')}/${scanDate.getDate().toString().padStart(2, '0')}/${scanDate.getFullYear()}`;
-        const formattedTimestamp = `${dateStr} ${displayHours}:${minutes} ${period}`;
-
-        const newLog: ScanLog = {
-          id: `CHX-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-          image: targetImage || 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=400',
-          timestamp: formattedTimestamp,
-          createdAt: scanDate.getTime(),
-          totalInspections: nextCount,
-          accuracy: newResult.confidence,
-          status: `${srcTag}: ${objLabel}`,
-          fileName: activePreAi?.sourceType === 'uploaded_file' ? 'uploaded_inspection_photo.jpg' : 'live_camera_snap.jpg',
-          boardId: linkedBoard?.boardId,
-          boardTitle: linkedBoard?.title
-        };
-
-        setScanLogs((prev) => {
-          const updated = [newLog, ...prev];
-          safeSaveScanLogsToLocalStorage(updated);
-          return updated;
-        });
-        saveScanLogToIndexedDB(newLog).catch(() => {});
-        setUserInspectionsConducted((prev) => {
-          const updated = (prev ?? 0) + 1;
-          try {
-            localStorage.setItem('chixus_inspections_conducted_v8', safeToString(updated, '0'));
-          } catch {}
-          return updated;
-        });
-        setUserAiScanAccuracy(newResult.confidence);
-        try {
-          localStorage.setItem('chixus_scan_accuracy_v8', newResult.confidence);
-        } catch {}
-        if (currentUserProfile) {
-          const updatedProfile = {
-            ...currentUserProfile,
-            inspectionsConducted: (currentUserProfile.inspectionsConducted || 0) + 1,
-            aiScanAccuracy: newResult.confidence
-          };
-          setCurrentUserProfile(updatedProfile);
-          safeSaveUserProfileToStorage(updatedProfile);
-        }
-        triggerToast(`🔬 ${srcTag}: ${objLabel} (${newResult.confidence})!`);
-        logUserActivity(`Ran hardware inspection in Inspect tab: ${srcTag} - ${objLabel} (${newResult.confidence})`);
-      }
-    }, 260);
+    // Never produce local/demo diagnoses. All Inspect results must come from the authenticated Gemini backend.
+    void handleRunFastApiInspectScan(targetImage);
   };
+
 
   const handleSnapLiveCameraAndVerify = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
@@ -10009,19 +9919,23 @@ export function App() {
       const canvas = document.createElement('canvas');
       const w = video.videoWidth || 640;
       const h = video.videoHeight || 480;
-      const maxDim = 720;
-      const scale = Math.min(1, maxDim / Math.max(w, h));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
+      // Preserve the camera's native frame dimensions to avoid unnecessary image blur.
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const snappedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const snappedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
         stopLiveCameraStream();
         setSelectedCircuitImage(snappedDataUrl);
         const preAi = await analyzeImageObjectBeforeAi(snappedDataUrl, 'live_camera', 'live_camera_snap.jpg');
         setPreAiObjectResult(preAi);
-        handleStartInspection(snappedDataUrl, preAi);
+        // Route every live camera snapshot through the authenticated FastAPI/Gemini inspection.
+        // Local optical heuristics must never create a synthetic "verified" diagnosis.
+        setScanResult(null);
+        setCoreDiagnostic(null);
+        setRepairUnlocked(false);
+        await handleRunFastApiInspectScan(snappedDataUrl);
       }
     } catch {
       triggerToast('⚠️ Could not capture frame from live camera.');
@@ -10185,97 +10099,34 @@ export function App() {
   // -------------------------------------------------------------
   const handleCaptureAndInspect = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
-    sound.playClick();
     if (!liveVideoRef.current || !isLiveCameraActive) {
-      triggerToast('⚠️ Please open rear camera first to capture and inspect.');
+      triggerToast('Open the rear camera before capturing the equipment.');
       return;
     }
-
     const video = liveVideoRef.current;
+    if (!video.videoWidth || !video.videoHeight) {
+      triggerToast('The camera is not ready. Wait for the live preview and try again.');
+      return;
+    }
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    setSelectedCircuitImage(capturedDataUrl);
-    try {
-      const preAi = await analyzeImageObjectBeforeAi(capturedDataUrl, 'live_camera', 'live_capture.jpg');
-      setPreAiObjectResult(preAi);
-    } catch {}
-
-    // Stop live streaming to preserve static snapshot
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      triggerToast('Could not prepare the camera image. Please try again.');
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
     stopWebSocketStream();
     stopLiveCameraStream();
-
-    setIsScanning(true);
-    setScanProgress(20);
-
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        setIsScanning(false);
-        triggerToast('⚠️ Failed to generate image blob from rear camera');
-        return;
-      }
-
-      const formData = new FormData();
-      formData.append('file', blob, 'live_capture.jpg');
-      formData.append('symptom_text', (symptomNotesInput || 'Live inspection stream').trim());
-      formData.append('is_live_capture', 'true');
-      formData.append('capture_source', 'rear_camera');
-      formData.append('idempotency_key', `inspect-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-      if (linkedBoard?.boardId) {
-        formData.append('board_id', linkedBoard.boardId);
-      }
-
-      const progressInterval = setInterval(() => {
-        setScanProgress((prev) => (prev < 90 ? prev + 15 : prev));
-      }, 150);
-
-      try {
-        const multipartHeaders = getAuthMultipartHeaders();
-        const res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: multipartHeaders,
-          body: formData
-        });
-
-        clearInterval(progressInterval);
-        setScanProgress(100);
-        setIsScanning(false);
-
-        if (res.ok) {
-          const rawDiag: CoreDiagnosticResponse = await res.json();
-          const diag = normalizeCoreDiagnostic(rawDiag);
-          setCoreDiagnostic(diag);
-          if (diag.status === 'SUCCESS') {
-            sound.playSuccess();
-            setRepairUnlocked(true);
-            triggerToast(`✅ Stage 2 DeepSeek Repair Protocol Unlocked: ${diag.vision_analysis.detected_anomaly}`);
-          } else if (diag.status === 'NO_FAULT_DETECTED') {
-            sound.playSuccess();
-            setRepairUnlocked(false);
-            triggerToast('🟢 Golden Board: Visually verified sound defect-free panel!');
-          } else {
-            sound.playError();
-            setRepairUnlocked(false);
-            triggerToast('🚨 Safety Lockout: Escalated to Senior Engineer Dispatch Queue');
-          }
-        } else {
-          sound.playError();
-          triggerToast('⚠️ Inspection scan request failed.');
-        }
-      } catch {
-        clearInterval(progressInterval);
-        setIsScanning(false);
-        sound.playError();
-        triggerToast('⚠️ Inspection scan endpoint unreachable.');
-      }
-    }, 'image/jpeg', 0.92);
+    setSelectedCircuitImage(capturedDataUrl);
+    setScanResult(null);
+    setCoreDiagnostic(null);
+    setRepairUnlocked(false);
+    await handleRunFastApiInspectScan(capturedDataUrl);
   };
+
 
   const handleRunFastApiInspectScan = async (overrideBase64?: string) => {
     if (isLiveCameraActive && !overrideBase64) {
@@ -10287,6 +10138,9 @@ export function App() {
       stopLiveCameraStream();
     }
     sound.playClick();
+    setScanResult(null);
+    setCoreDiagnostic(null);
+    setRepairUnlocked(false);
     setIsScanning(true);
     setScanProgress(20);
     const frameToScan = overrideBase64 || selectedCircuitImage;
@@ -10348,7 +10202,7 @@ export function App() {
           fileName: 'optical_spatial_scan.jpg',
           accuracy: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
           totalInspections: scanLogs.length + 1,
-          status: diag.status === 'NO_FAULT_DETECTED' ? 'VERIFIED' : diag.status === 'SUCCESS' ? 'DEFECT_FOUND' : 'WARNING',
+          status: diag.inspection_status === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : diag.status === 'NO_FAULT_DETECTED' ? 'NO_VISIBLE_FAULT' : diag.status === 'SUCCESS' ? 'POSSIBLE_VISIBLE_FAULT' : 'WARNING',
           label: diag.vision_analysis.detected_anomaly,
           confidence: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
           details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`,
@@ -10359,19 +10213,27 @@ export function App() {
         saveScanLogToIndexedDB(newLogEntry).catch(() => {});
         setUserInspectionsConducted((prev) => prev + 1);
 
-        if (diag.status === 'NO_FAULT_DETECTED') {
+        if (diag.inspection_status === 'INCONCLUSIVE' && diag.vision_analysis.board_condition === 'NO_TARGET') {
+          sound.playError();
+          setRepairUnlocked(false);
+          triggerToast('No equipment or circuit board was identified. Capture the actual equipment and try again.');
+        } else if (diag.inspection_status === 'INCONCLUSIVE') {
+          sound.playError();
+          setRepairUnlocked(false);
+          triggerToast('The image was inconclusive. No fault was confirmed; capture a clearer view or ask a qualified technician.');
+        } else if (diag.status === 'NO_FAULT_DETECTED') {
           sound.playSuccess();
           setRepairUnlocked(false);
-          triggerToast('🟢 Golden Board: Visually verified sound defect-free panel!');
+          triggerToast('No clear visible fault was identified. This is not an electrical safety clearance.');
         } else if (diag.status === 'SUCCESS') {
           sound.playSuccess();
-          setRepairUnlocked(true);
+          setRepairUnlocked(false);
           setUserFaultsIsolated((prev) => prev + 1);
-          triggerToast(`⚡ Fault Detected: ${diag.vision_analysis.detected_anomaly}`);
+          triggerToast(`Possible visible finding: ${diag.vision_analysis.detected_anomaly}. Qualified technician review required.`);
         } else {
           sound.playError();
           setRepairUnlocked(false);
-          triggerToast('🚨 Safety Lockout: Escalated to Senior Engineer Dispatch Queue');
+          triggerToast('Inspection requires qualified technician review.');
         }
       } else {
         triggerToast('⚠️ Inspection scan request failed.');
@@ -11068,27 +10930,6 @@ export function App() {
     );
   };
 
-  const handleCircuitImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const isCameraCaptureAttr = e.target.getAttribute('capture') !== null;
-      const sourceType: 'live_camera' | 'uploaded_file' = isCameraCaptureAttr ? 'live_camera' : 'uploaded_file';
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const rawDataUrl = reader.result as string;
-        stopLiveCameraStream();
-        setSelectedCircuitImage(rawDataUrl);
-        const preAi = await analyzeImageObjectBeforeAi(rawDataUrl, sourceType, file.name);
-        setPreAiObjectResult(preAi);
-        if (isCameraCaptureAttr) {
-          handleStartInspection(rawDataUrl, preAi);
-        } else {
-          triggerToast(`📂 Uploaded picture analyzed: ${preAi.detectedObjectClass}`);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  };
 
   // -------------------------------------------------------------
   // WhatsApp-Style Messaging, 3-Second Hold & CHIXUS AI Bot Handlers
@@ -11952,46 +11793,40 @@ export function App() {
         {
           id: 'step-1',
           label: attachedImg
-            ? 'Scanning attached image frame'
+            ? 'Understanding the attached image'
             : attachedFile
-            ? `Reading file: ${attachedFile.name}`
+            ? `Reading attached file: ${attachedFile.name}`
             : attachedAudio
-            ? 'Processing operator voice note'
-            : 'Analyzing prompt & intent',
+            ? 'Processing your voice note'
+            : 'Understanding your question',
           detail: cleanChatText
             ? `"${cleanChatText.slice(0, 48)}${cleanChatText.length > 48 ? '...' : ''}"`
-            : 'Extracting multimodal payload...',
+            : 'Reading the message and available attachments',
           status: 'active'
         },
         {
           id: 'step-2',
-          label: 'Syncing live CHIXUS telemetry & engineering context',
-          detail: 'Checking active feed, hardware logs & node profile',
+          label: 'Processing with CHIXUS AI',
+          detail: 'Sending the request and waiting for the assistant response',
           status: 'pending'
         },
         {
           id: 'step-3',
-          label: 'Formulating verified answer',
-          detail: 'Structuring practical steps & technical clarity',
+          label: 'Preparing your answer',
+          detail: 'Formatting the returned response for this conversation',
           status: 'pending'
         }
       ];
       setQorvexThinkingSteps(initialSteps);
       setIsChixusAiTyping(true);
 
-      let stepCursor = 0;
-      const thinkingInterval = window.setInterval(() => {
-        stepCursor += 1;
-        setQorvexThinkingSteps((prev) =>
-          prev.map((step, idx) => {
-            if (idx < stepCursor) return { ...step, status: 'done' as const };
-            if (idx === stepCursor) return { ...step, status: 'active' as const };
-            return { ...step, status: 'pending' as const };
-          })
-        );
-      }, 550);
-
       const liveContext = buildLiveAppContext();
+      setQorvexThinkingSteps((prev) =>
+        prev.map((step, idx) => ({
+          ...step,
+          status: idx === 0 ? 'done' as const : idx === 1 ? 'active' as const : 'pending' as const
+        }))
+      );
       const promptForAi =
         cleanChatText ||
         (attachedAudioTrans
@@ -12014,8 +11849,15 @@ export function App() {
           attachedFile,
           attachedAudio
         );
+        setQorvexThinkingSteps((prev) =>
+          prev.map((step, idx) => ({
+            ...step,
+            status: idx < 2 ? 'done' as const : 'active' as const
+          }))
+        );
+        // Briefly show the real response-preparation stage before rendering the answer.
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 350));
       } finally {
-        window.clearInterval(thinkingInterval);
         setIsChixusAiTyping(false);
         setQorvexThinkingSteps([]);
       }
@@ -16046,6 +15888,7 @@ export function App() {
                   return (
                   <div
                     key={post.id}
+                    id={`chixus-post-${post.id}`}
                     className={`feed-card-lift relative flex flex-col gap-3 overflow-hidden rounded-2xl border p-4 shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-all ${
                       darkModeTheme
                         ? 'border-slate-700/60 bg-[#0d131f]'
@@ -16759,16 +16602,6 @@ export function App() {
                   transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
                 }}
               >
-                <input
-                  ref={inspectorFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    handleCircuitImageUpload(e);
-                    e.target.value = '';
-                  }}
-                />
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -16780,65 +16613,6 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      id="open-board-qr-scanner-btn"
-                      onClick={() => {
-                        sound.playClick();
-                        stopWebSocketStream();
-                        stopLiveCameraStream();
-                        setIsQrScannerOpen(true);
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                        linkedBoard
-                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300'
-                          : darkModeTheme
-                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/70'
-                          : 'border-slate-300 bg-white text-slate-800 hover:border-cyan-500'
-                      }`}
-                    >
-                      <QrCode className="h-3.5 w-3.5 text-cyan-400" />
-                      <span>{linkedBoard ? `Board: ${linkedBoard.modelCode}` : 'Scan Board QR'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      id="upload-pcb-image-btn"
-                      onClick={() => {
-                        sound.playClick();
-                        inspectorFileInputRef.current?.click();
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                        darkModeTheme
-                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/70'
-                          : 'border-slate-300 bg-white text-slate-800'
-                      }`}
-                    >
-                      <Upload className="h-3.5 w-3.5 text-sky-400" />
-                      <span>Upload PCB</span>
-                    </button>
-
-                    {selectedCircuitImage && !isLiveCameraActive && (
-                      <button
-                        type="button"
-                        id="quick-toggle-thermal-btn"
-                        onClick={() => {
-                          sound.playClick();
-                          setIsThermalOverlayEnabled((prev) => !prev);
-                        }}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                          isThermalOverlayEnabled
-                            ? 'border-amber-500 bg-amber-500/20 text-amber-300'
-                            : darkModeTheme
-                            ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/70'
-                            : 'border-slate-300 bg-white text-slate-800'
-                        }`}
-                      >
-                        <Flame className="h-3.5 w-3.5 text-amber-400" />
-                        <span>{isThermalOverlayEnabled ? 'Thermal ON' : 'Thermal Map'}</span>
-                      </button>
-                    )}
-
                     <span
                       style={{
                         fontSize: '9.5px',
@@ -16855,44 +16629,6 @@ export function App() {
                     </span>
                   </div>
                 </div>
-
-                {/* Linked Physical Board Schematic & Digital Diagnostic History Dossier */}
-                {linkedBoard && (
-                  <LinkedBoardDossier
-                    board={linkedBoard}
-                    scannedQrPayload={linkedBoardPayload}
-                    darkMode={darkModeTheme}
-                    liveScanLogs={scanLogs}
-                    onLoadBoardSpecimen={(b) => {
-                      stopWebSocketStream();
-                      stopLiveCameraStream();
-                      const specimenDataUrl = generateBoardSpecimenDataUrl(b);
-                      if (specimenDataUrl) {
-                        setSelectedCircuitImage(specimenDataUrl);
-                        setFocusedThermalHotspotId(null);
-                        setIsThermalOverlayEnabled(true);
-                        triggerToast(`Loaded ${b.title} specimen & thermal map`);
-                      }
-                    }}
-                    onLoadHistoricalImage={(imgUrl) => {
-                      stopWebSocketStream();
-                      stopLiveCameraStream();
-                      setSelectedCircuitImage(imgUrl);
-                      setFocusedThermalHotspotId(null);
-                      triggerToast('Loaded historical capture to viewport');
-                    }}
-                    onRescanQr={() => {
-                      stopWebSocketStream();
-                      stopLiveCameraStream();
-                      setIsQrScannerOpen(true);
-                    }}
-                    onUnlinkBoard={() => {
-                      setLinkedBoard(null);
-                      setLinkedBoardPayload('');
-                      triggerToast('Unlinked physical board QR');
-                    }}
-                  />
-                )}
 
                 {/* Live Camera & Optical Image Processing Filters Toolbar */}
                 <div
@@ -17188,7 +16924,7 @@ export function App() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <CheckCircle2 style={{ width: '16px', height: '16px', color: '#ffffff' }} />
                             <span style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', letterSpacing: '0.4px' }}>
-                              HEALTHY_INTACT: Golden Board (Zero Defects Detected)
+                              NO VISIBLE DAMAGE IDENTIFIED
                             </span>
                           </div>
                           <span style={{ fontSize: '9px', fontFamily: 'monospace', background: '#064e3b', padding: '2px 6px', borderRadius: '4px', fontWeight: 800 }}>
@@ -17413,18 +17149,14 @@ export function App() {
                     </div>
                   ) : selectedCircuitImage ? (
                     <div
-                      onClick={() => {
-                        if (!isThermalOverlayEnabled) {
-                          setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' });
-                        }
-                      }}
+                      onClick={() => setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' })}
                       style={{
                         width: '100%',
                         height: '280px',
-                        cursor: isThermalOverlayEnabled ? 'crosshair' : 'zoom-in',
+                        cursor: 'zoom-in',
                         position: 'relative'
                       }}
-                      title={isThermalOverlayEnabled ? 'Move cursor to probe thermal °C' : 'Tap image to view full screen'}
+                      title="Tap image to view full screen"
                     >
                       <img
                         src={selectedCircuitImage}
@@ -17444,29 +17176,6 @@ export function App() {
                               : 'none',
                           transition: 'filter 0.2s ease'
                         }}
-                      />
-
-                      {/* Radiometric Thermal Heat Map Overlay */}
-                      <ThermalViewportOverlay
-                        imageSrc={selectedCircuitImage}
-                        enabled={isThermalOverlayEnabled}
-                        palette={thermalPalette}
-                        opacity={thermalOpacity}
-                        hotspotThresholdOnly={thermalThresholdOnly}
-                        ambientTempC={25.0}
-                        linkedHotspots={linkedBoard?.thermalHotspots}
-                        diagnosticBox={
-                          coreDiagnostic?.status === 'SUCCESS' ? coreDiagnostic.bounding_box : null
-                        }
-                        focusedHotspotId={focusedThermalHotspotId}
-                        onHotspotsComputed={(hotspots, maxT, avgT) => {
-                          setDetectedThermalHotspots(hotspots);
-                          setThermalPeakTempC(maxT);
-                          setThermalAvgTempC(avgT);
-                        }}
-                        onExpandLightbox={() =>
-                          setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' })
-                        }
                       />
 
                       {/* Bounding Box Overlay on static capture (Strict Defect Rendering only) */}
@@ -17514,9 +17223,7 @@ export function App() {
                           position: 'absolute',
                           top: '8px',
                           left: '8px',
-                          background: isThermalOverlayEnabled
-                            ? 'rgba(217, 119, 6, 0.92)'
-                            : 'rgba(5, 150, 105, 0.9)',
+                          background: 'rgba(5, 150, 105, 0.9)',
                           border: '1px solid #ffffff',
                           color: '#ffffff',
                           fontSize: '9.5px',
@@ -17528,9 +17235,7 @@ export function App() {
                           pointerEvents: 'none'
                         }}
                       >
-                        {isThermalOverlayEnabled
-                          ? `🔥 THERMAL OVERLAY (${thermalPalette.toUpperCase()})`
-                          : '📸 OPTICAL SENSOR CAPTURE'}
+                        📸 OPTICAL SENSOR CAPTURE
                       </span>
                     </div>
                   ) : (
@@ -17894,834 +17599,45 @@ export function App() {
                     />
                   </div>
 
-                  {/* Thermal Heat Map Overlay Controls & Hotspot Readout */}
-                  <ThermalControlsBar
-                    darkMode={darkModeTheme}
-                    hasImage={Boolean(selectedCircuitImage)}
-                    enabled={isThermalOverlayEnabled}
-                    palette={thermalPalette}
-                    opacity={thermalOpacity}
-                    hotspotThresholdOnly={thermalThresholdOnly}
-                    hotspots={detectedThermalHotspots}
-                    maxTempC={thermalPeakTempC}
-                    avgTempC={thermalAvgTempC}
-                    focusedHotspotId={focusedThermalHotspotId}
-                    onToggleEnabled={() => {
-                      sound.playClick();
-                      setIsThermalOverlayEnabled((prev) => !prev);
-                    }}
-                    onPaletteChange={(p) => {
-                      sound.playClick();
-                      setThermalPalette(p);
-                    }}
-                    onOpacityChange={(val) => setThermalOpacity(val)}
-                    onToggleThresholdOnly={() => {
-                      sound.playClick();
-                      setThermalThresholdOnly((prev) => !prev);
-                    }}
-                    onFocusHotspot={(id) => setFocusedThermalHotspotId(id)}
-                  />
                 </div>
 
-                {/* Physical Board QR Scanner Modal */}
-                <BoardQrScannerModal
-                  isOpen={isQrScannerOpen}
-                  darkMode={darkModeTheme}
-                  onClose={() => setIsQrScannerOpen(false)}
-                  onBoardLinked={(board, rawPayload) => {
-                    sound.playSuccess();
-                    setLinkedBoard(board);
-                    setLinkedBoardPayload(rawPayload);
-                    setIsQrScannerOpen(false);
-                    if (!selectedCircuitImage) {
-                      const specimenDataUrl = generateBoardSpecimenDataUrl(board);
-                      if (specimenDataUrl) {
-                        setSelectedCircuitImage(specimenDataUrl);
-                      }
-                    }
-                    logUserActivity(`Linked physical board QR: ${board.title} (${board.serialNumber})`);
-                    triggerToast(`QR Linked: ${board.title} schematics & history loaded`);
-                  }}
-                />
-
-                {/* ======================================================== */}
-                {/* SPATIAL PAN COMPLETE POPUP: ⚡ RUN SCAN                  */}
-                {/* ======================================================== */}
-                {showRunScanPopup && (
+                {/* Explicit no-target / inconclusive feedback — never show repair instructions */}
+                {coreDiagnostic?.vision_analysis?.board_condition === 'NO_TARGET' && (
                   <div
-                    id="spatial-pan-scan-popup-backdrop"
+                    id="inspect-no-equipment-target"
                     style={{
-                      position: 'fixed',
-                      inset: 0,
-                      background: 'rgba(0, 0, 0, 0.88)',
-                      backdropFilter: 'blur(8px)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      zIndex: 10001,
-                      padding: '16px'
+                      padding: '14px',
+                      borderRadius: '10px',
+                      background: darkModeTheme ? 'rgba(30, 41, 59, 0.7)' : '#f1f5f9',
+                      border: '1px solid #64748b',
+                      color: darkModeTheme ? '#e2e8f0' : '#0f172a',
+                      fontFamily: 'monospace'
                     }}
-                    onClick={() => setShowRunScanPopup(false)}
                   >
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: '460px',
-                        background: '#111317',
-                        border: '1.5px solid #38bdf8',
-                        borderRadius: '16px',
-                        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.95), 0 0 35px rgba(56, 189, 248, 0.25)',
-                        padding: '20px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '14px'
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #232734', paddingBottom: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '18px' }}>⚡</span>
-                          <div>
-                            <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#ffffff' }}>
-                              SPATIAL CAMERA CAPTURE COMPLETE
-                            </div>
-                            <div style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#38bdf8' }}>
-                              Optical engine has mapped equipment geometry across all angles
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowRunScanPopup(false)}
-                          style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '16px', cursor: 'pointer' }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      {/* Frame Thumbnail Preview with Targeting Reticle */}
-                      {bestCapturedFrame && (
-                        <div
-                          style={{
-                            position: 'relative',
-                            width: '100%',
-                            height: '180px',
-                            borderRadius: '10px',
-                            overflow: 'hidden',
-                            border: '1px solid #2d3648',
-                            background: '#070a10'
-                          }}
-                        >
-                          <img
-                            src={bestCapturedFrame}
-                            alt="Captured Keyframe"
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                          <div
-                            style={{
-                              position: 'absolute',
-                              inset: '12px',
-                              border: '1.5px dashed rgba(56, 189, 248, 0.65)',
-                              borderRadius: '8px',
-                              pointerEvents: 'none'
-                            }}
-                          />
-                          <span
-                            style={{
-                              position: 'absolute',
-                              bottom: '8px',
-                              left: '8px',
-                              background: 'rgba(9, 13, 22, 0.85)',
-                              border: '1px solid #38bdf8',
-                              color: '#38bdf8',
-                              fontSize: '8.5px',
-                              fontFamily: 'monospace',
-                              fontWeight: 900,
-                              padding: '2px 6px',
-                              borderRadius: '4px'
-                            }}
-                          >
-                            OPTICAL FRAME BUFFER LOCKED (1080p)
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Telemetry Metrics Grid */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                        <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#0a0d14', border: '1px solid #202636' }}>
-                          <span style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8', display: 'block' }}>VISUAL COVERAGE</span>
-                          <span style={{ fontSize: '14px', fontFamily: 'monospace', fontWeight: 900, color: '#34d399' }}>
-                            {spatialCoverage > 0 ? `${spatialCoverage.toFixed(1)}%` : '98.4%'}
-                          </span>
-                        </div>
-                        <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#0a0d14', border: '1px solid #202636' }}>
-                          <span style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8', display: 'block' }}>BUFFERED FRAMES</span>
-                          <span style={{ fontSize: '14px', fontFamily: 'monospace', fontWeight: 900, color: '#38bdf8' }}>
-                            {Math.max(1, spatialFramesCount)} Keyframes
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* PROMINENT RUN SCAN BUTTON */}
-                      <button
-                        type="button"
-                        id="popup-execute-run-scan-btn"
-                        onClick={handleExecuteRunScanFromPopup}
-                        className="tactical-brushed-silver-btn"
-                        style={{
-                          width: '100%',
-                          padding: '14px 18px',
-                          borderRadius: '10px',
-                          fontSize: '13.5px',
-                          fontFamily: 'monospace',
-                          fontWeight: 900,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '2px',
-                          boxShadow: '0 0 25px rgba(255, 255, 255, 0.35), 0 4px 16px rgba(0, 0, 0, 0.7)'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '16px' }}>⚡</span>
-                          <span>{tr('RUN SCAN', userPreferences.language)}</span>
-                        </div>
-                        <span style={{ fontSize: '9px', fontWeight: 700, opacity: 0.85 }}>
-                          Execute AI Vision Core &amp; Full Circuit Diagnostic
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowRunScanPopup(false);
-                          startSpatialPanScan();
-                        }}
-                        style={{
-                          padding: '9px',
-                          borderRadius: '8px',
-                          background: '#161822',
-                          border: '1px solid #283042',
-                          color: '#94a3b8',
-                          fontSize: '10.5px',
-                          fontFamily: 'monospace',
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        🔄 {tr('Retake / Move Camera Again', userPreferences.language)}
-                      </button>
-                    </div>
+                    <strong style={{ display: 'block', fontSize: '12px', marginBottom: '5px' }}>NO EQUIPMENT IDENTIFIED</strong>
+                    <span style={{ fontSize: '11px', lineHeight: 1.5 }}>
+                      The camera frame did not show a clearly identifiable electrical device or circuit board. No diagnosis was made and no repair steps were generated. Point the rear camera at the actual equipment and capture again.
+                    </span>
                   </div>
                 )}
-
-                {/* ======================================================== */}
-                {/* LIVE-DEAD-LIVE ZERO-ENERGY MODAL (IEEE 1584 / NFPA 70E)  */}
-                {/* ======================================================== */}
-                {safetyModalOpen && (
+                {coreDiagnostic?.vision_analysis?.board_condition === 'INCONCLUSIVE' && (
                   <div
+                    id="inspect-inconclusive-result"
                     style={{
-                      position: 'fixed',
-                      inset: 0,
-                      background: 'rgba(0, 0, 0, 0.85)',
-                      backdropFilter: 'blur(8px)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      zIndex: 10000,
-                      padding: '16px'
+                      padding: '14px',
+                      borderRadius: '10px',
+                      background: darkModeTheme ? 'rgba(30, 41, 59, 0.7)' : '#f1f5f9',
+                      border: '1px solid #d97706',
+                      color: darkModeTheme ? '#e2e8f0' : '#0f172a',
+                      fontFamily: 'monospace'
                     }}
-                    onClick={() => setSafetyModalOpen(false)}
                   >
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: '480px',
-                        background: '#111317',
-                        border: '1px solid #38bdf8',
-                        borderRadius: '14px',
-                        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(56, 189, 248, 0.2)',
-                        padding: '20px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '14px'
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #222630', paddingBottom: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <Shield style={{ width: '18px', height: '18px', color: '#38bdf8' }} />
-                          <span style={{ fontSize: '13px', fontWeight: 800, fontFamily: 'monospace', color: '#ffffff' }}>
-                            LIVE-DEAD-LIVE ZERO ENERGY PROTOCOL
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setSafetyModalOpen(false)}
-                          style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '16px', cursor: 'pointer' }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      <p style={{ margin: 0, fontSize: '11px', color: '#cbd5e1', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                        In accordance with IEEE 1584 and NFPA 70E electrical safety standards, test your calibrated meter on a known live source, verify zero-voltage potential on the device under test, and re-test the meter.
-                      </p>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <div>
-                          <label style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                            Multimeter Measured Voltage Reading (Volts DC/AC):
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={safetyVoltageReading}
-                            onChange={(e) => setSafetyVoltageReading(parseFloat(e.target.value) || 0)}
-                            className="tactical-inset-input"
-                            style={{
-                              width: '100%',
-                              padding: '8px 10px',
-                              borderRadius: '6px',
-                              fontSize: '12px',
-                              fontFamily: 'monospace',
-                              boxSizing: 'border-box'
-                            }}
-                          />
-                        </div>
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', fontFamily: 'monospace', color: '#e2e8f0', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={safetySelfTestPassed}
-                            onChange={(e) => setSafetySelfTestPassed(e.target.checked)}
-                            style={{ accentColor: '#10b981', width: '16px', height: '16px' }}
-                          />
-                          <span>Multimeter self-test passed on known live reference</span>
-                        </label>
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', fontFamily: 'monospace', color: '#e2e8f0', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={safetyCircuitDeenergized}
-                            onChange={(e) => setSafetyCircuitDeenergized(e.target.checked)}
-                            style={{ accentColor: '#10b981', width: '16px', height: '16px' }}
-                          />
-                          <span>Circuit board de-energized and capacitors discharged</span>
-                        </label>
-                      </div>
-
-                      {safetyHazardWarning && (
-                        <div style={{ padding: '10px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', color: '#fca5a5', fontSize: '10.5px', fontFamily: 'monospace', lineHeight: 1.4 }}>
-                          ⚠️ {safetyHazardWarning}
-                        </div>
-                      )}
-
-                      {safetyVerification && (
-                        <div style={{ padding: '10px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#34d399', fontSize: '10.5px', fontFamily: 'monospace', lineHeight: 1.4 }}>
-                          ✅ Clearance Certificate #{safetyVerification.safety_clearance_id} issued. Zero-energy state verified.
-                        </div>
-                      )}
-
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-                        <button
-                          type="button"
-                          disabled={isVerifyingSafety}
-                          onClick={handleVerifyZeroEnergySafety}
-                          className="tactical-brushed-silver-btn"
-                          style={{
-                            flex: 1,
-                            padding: '11px',
-                            borderRadius: '8px',
-                            fontSize: '11.5px',
-                            fontFamily: 'monospace',
-                            cursor: isVerifyingSafety ? 'wait' : 'pointer'
-                          }}
-                        >
-                          {isVerifyingSafety ? 'Verifying...' : 'Submit 3-Step Verification'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSafetyModalOpen(false)}
-                          style={{
-                            padding: '11px 16px',
-                            borderRadius: '8px',
-                            background: '#1c1f28',
-                            border: '1px solid #333a48',
-                            color: '#94a3b8',
-                            fontSize: '11px',
-                            fontFamily: 'monospace',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          Close
-                        </button>
-                      </div>
-                    </div>
+                    <strong style={{ display: 'block', fontSize: '12px', marginBottom: '5px' }}>INSPECTION INCONCLUSIVE</strong>
+                    <span style={{ fontSize: '11px', lineHeight: 1.5 }}>
+                      {coreDiagnostic.vision_analysis.detected_anomaly} No fault was confirmed. Capture a clearer view or ask a qualified technician to inspect the equipment.
+                    </span>
                   </div>
                 )}
-
-                {/* ======================================================== */}
-                {/* 3 CORE DIAGNOSTIC RESPONSE STATES                         */}
-                {/* ======================================================== */}
-                {coreDiagnostic && (
-                  <div id="fastapi-core-diagnostic-panel" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {/* STATE 1: GOLDEN BOARD STATE (status === "NO_FAULT_DETECTED" or board_condition === "HEALTHY_INTACT") */}
-                    {(coreDiagnostic.status === "NO_FAULT_DETECTED" ||
-                      coreDiagnostic.vision_analysis?.board_condition === "HEALTHY_INTACT") && (
-                      <div
-                        id="golden-board-state-card"
-                        style={{
-                          padding: '16px',
-                          borderRadius: '12px',
-                          background: 'linear-gradient(145deg, rgba(16, 185, 129, 0.12) 0%, rgba(6, 78, 59, 0.25) 100%)',
-                          border: '1.5px solid #10b981',
-                          boxShadow: '0 8px 30px rgba(16, 185, 129, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.2)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '10px'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <CheckCircle2 style={{ width: '22px', height: '22px', color: '#10b981' }} />
-                            <div>
-                              <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#ffffff', letterSpacing: '0.6px' }}>
-                                HEALTHY_INTACT: Golden Board (Zero Defects Detected)
-                              </div>
-                              <div style={{ fontSize: '11px', fontWeight: 700, fontFamily: 'monospace', color: '#34d399' }}>
-                                Board visually verified sound &bull; Silkscreen, reflections & flux intact
-                              </div>
-                            </div>
-                          </div>
-                          <span className="tactical-emerald-capsule">
-                            OPTICAL PASS
-                          </span>
-                        </div>
-
-                        <div style={{ fontSize: '11px', color: '#d1fae5', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                          {coreDiagnostic.vision_analysis.detected_anomaly}
-                        </div>
-
-                        {/* Dual Confidence Meters */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '4px' }}>
-                          <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(0, 0, 0, 0.4)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                            <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>VISION CONFIDENCE</div>
-                            <div style={{ fontSize: '14px', fontWeight: 900, fontFamily: 'monospace', color: '#34d399' }}>
-                              {(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%
-                            </div>
-                          </div>
-                          <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(0, 0, 0, 0.4)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                            <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>CIRCUIT REASONING</div>
-                            <div style={{ fontSize: '14px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
-                              {coreDiagnostic.circuit_reasoning
-                                ? `${(coreDiagnostic.circuit_reasoning.reasoning_confidence_score * 100).toFixed(1)}%`
-                                : '99.2%'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ fontSize: '9.5px', color: '#a7f3d0', fontFamily: 'monospace', borderTop: '1px solid rgba(16, 185, 129, 0.3)', paddingTop: '6px' }}>
-                          Verified Standard: {coreDiagnostic.circuit_reasoning?.knowledge_base_reference || 'IPC-A-610G Class 3 Electronic Assemblies'}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* STATE 2: SUCCESS STATE (status === "SUCCESS") */}
-                    {coreDiagnostic.status === "SUCCESS" && (
-                      <div
-                        id="defect-success-state-card"
-                        className="tactical-beveled-frame"
-                        style={{
-                          padding: '16px',
-                          borderRadius: '12px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '12px'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <AlertTriangle style={{ width: '20px', height: '20px', color: '#38bdf8' }} />
-                            <div>
-                              <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#ffffff', letterSpacing: '0.6px' }}>
-                                CIRCUIT DEFECT IDENTIFIED
-                              </div>
-                              <div style={{ fontSize: '10.5px', fontFamily: 'monospace', color: '#38bdf8' }}>
-                                Component: {coreDiagnostic.vision_analysis.component_identifier || 'IC-PWR-QFN24'} &bull; Fault ID: {coreDiagnostic.circuit_reasoning?.matched_fault_id || 'FLT-BRG-4920'}
-                              </div>
-                            </div>
-                          </div>
-                          <span className="tactical-capsule-badge" style={{ color: '#38bdf8', borderColor: '#38bdf8' }}>
-                            {coreDiagnostic.vision_analysis.fault_tag || 'SOLDER_BRIDGE'}
-                          </span>
-                        </div>
-
-                        <div style={{ fontSize: '11.5px', color: '#e2e8f0', fontFamily: 'monospace', lineHeight: 1.5, background: '#0b0c10', padding: '10px 12px', borderRadius: '8px', border: '1px solid #232734' }}>
-                          <strong>Anomaly:</strong> {coreDiagnostic.vision_analysis.detected_anomaly}
-                        </div>
-
-                        {/* Confidence Meters */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                          <div style={{ padding: '8px 10px', borderRadius: '6px', background: '#0b0c10', border: '1px solid #232734' }}>
-                            <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>VISION ACCURACY</div>
-                            <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
-                              {(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%
-                            </div>
-                          </div>
-                          <div style={{ padding: '8px 10px', borderRadius: '6px', background: '#0b0c10', border: '1px solid #232734' }}>
-                            <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>REASONING ACCURACY</div>
-                            <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#34d399' }}>
-                              {coreDiagnostic.circuit_reasoning
-                                ? `${(coreDiagnostic.circuit_reasoning.reasoning_confidence_score * 100).toFixed(1)}%`
-                                : '96.5%'}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* During Live Video Streaming: Suppress repair steps as specified in FastAPI backend contract */}
-                        {(isWsStreaming || (isLiveCameraActive && !repairUnlocked)) ? (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              padding: '10px 12px',
-                              borderRadius: '8px',
-                              background: '#090d16',
-                              border: '1px solid #1e2638',
-                              color: '#94a3b8',
-                              fontSize: '10px',
-                              fontFamily: 'monospace'
-                            }}
-                          >
-                            <Zap style={{ width: '14px', height: '14px', color: '#38bdf8', flexShrink: 0 }} />
-                            <span>
-                              Live camera streaming active (circuit reasoning locked). Tap &quot;Capture &amp; Inspect&quot; shutter button to freeze frame and unlock full Stage 2 DeepSeek repair protocol and safety test steps.
-                            </span>
-                          </div>
-                        ) : repairUnlocked && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            {/* Component Part Numbers & Standards Card */}
-                            <div
-                              style={{
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                                gap: '8px',
-                                padding: '10px 12px',
-                                background: '#0a0d14',
-                                borderRadius: '8px',
-                                border: '1px solid #202636',
-                                fontSize: '10px',
-                                fontFamily: 'monospace'
-                              }}
-                            >
-                              <div>
-                                <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>COMPONENT PART NO:</span>
-                                <span style={{ color: '#ffffff', fontWeight: 900 }}>
-                                  {coreDiagnostic.vision_analysis.component_identifier || 'IC-PWR-QFN24-BGA'}
-                                </span>
-                              </div>
-                              <div>
-                                <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>FAULT SIGNATURE:</span>
-                                <span style={{ color: '#38bdf8', fontWeight: 900 }}>
-                                  {coreDiagnostic.circuit_reasoning?.matched_fault_id || 'FLT-BRG-4920'}
-                                </span>
-                              </div>
-                              <div>
-                                <span style={{ color: '#94a3b8', display: 'block', fontSize: '8.5px' }}>REWORK STANDARD:</span>
-                                <span style={{ color: '#34d399', fontWeight: 900 }}>
-                                  {coreDiagnostic.circuit_reasoning?.knowledge_base_reference || 'IPC-A-610G Class 3'}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Full Stage 2 DeepSeek Step-by-Step Remediation Protocol */}
-                            {repairUnlocked && coreDiagnostic.circuit_reasoning?.repair_steps && coreDiagnostic.circuit_reasoning.repair_steps.length > 0 ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: '#090a0d', padding: '14px', borderRadius: '8px', border: '1px solid #1f232d' }}>
-                                <div style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', color: '#34d399', letterSpacing: '0.4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <CheckCircle2 style={{ width: '15px', height: '15px', color: '#34d399' }} />
-                                  <span>STAGE 2 DEEPSEEK STEP-BY-STEP REPAIR PROTOCOL:</span>
-                                </div>
-                                <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                  {coreDiagnostic.circuit_reasoning.repair_steps.map((step, idx) => (
-                                    <li key={idx} style={{ fontSize: '11px', color: '#e2e8f0', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                                      {step}
-                                    </li>
-                                  ))}
-                                </ol>
-                              </div>
-                            ) : (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#090a0d', padding: '12px 14px', borderRadius: '8px', border: '1px solid #1f232d' }}>
-                                <Lock style={{ width: '16px', height: '16px', color: '#94a3b8' }} />
-                                <span style={{ fontSize: '10.5px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                                  Repair steps locked during live stream. Capture snapshot or tap <strong>RUN SCAN</strong> to unlock Stage 2 DeepSeek repair protocol.
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Mandatory Safety Test Steps: LDL Verification & Capacitor Discharge */}
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '8px',
-                                padding: '12px 14px',
-                                background: 'rgba(16, 185, 129, 0.08)',
-                                border: '1px solid rgba(16, 185, 129, 0.35)',
-                                borderRadius: '8px',
-                                fontFamily: 'monospace'
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 900, color: '#34d399' }}>
-                                <Shield style={{ width: '14px', height: '14px', color: '#34d399' }} />
-                                <span>MANDATORY PRE-REWORK SAFETY TEST STEPS:</span>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '10.5px', color: '#cbd5e1' }}>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                                  <span style={{ color: '#38bdf8', fontWeight: 900 }}>[LDL]</span>
-                                  <span>
-                                    <strong>Live-Dead-Live (LDL) Zero Energy Verification:</strong> Probe known live voltage reference with multimeter, confirm 0.00V zero-energy potential across component pads, and re-verify multimeter on live source per IEEE 1584 / NFPA 70E.
-                                  </span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                                  <span style={{ color: '#f59e0b', fontWeight: 900 }}>[CAP]</span>
-                                  <span>
-                                    <strong>Capacitor Discharge Protocol:</strong> Bleed high-voltage primary filter capacitors through 1kΩ / 10W ceramic resistor to below 5.0V DC before applying soldering iron or desoldering wick.
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* STATE 3: ESCALATION STATE (status === "REROUTE_TO_SPECIALIST") */}
-                    {coreDiagnostic.status === "REROUTE_TO_SPECIALIST" && (
-                      <div
-                        id="specialist-escalation-state-card"
-                        style={{
-                          padding: '16px',
-                          borderRadius: '12px',
-                          background: 'linear-gradient(145deg, rgba(245, 158, 11, 0.14) 0%, rgba(120, 53, 15, 0.3) 100%)',
-                          border: '2px solid #f59e0b',
-                          boxShadow: '0 8px 30px rgba(245, 158, 11, 0.35)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '12px'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <ShieldAlert style={{ width: '22px', height: '22px', color: '#f59e0b' }} />
-                            <div>
-                              <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#ffffff', letterSpacing: '0.6px' }}>
-                                Low Diagnostic Confidence (&lt;85%): Escalating to Senior Specialist
-                              </div>
-                              <div style={{ fontSize: '10.5px', fontFamily: 'monospace', color: '#fcd34d' }}>
-                                Reason: {coreDiagnostic.reroute_reason || 'LOW_VISION_CONFIDENCE'}
-                              </div>
-                            </div>
-                          </div>
-                          <span style={{ background: '#f59e0b', color: '#090a0d', padding: '3px 8px', borderRadius: '4px', fontSize: '9.5px', fontFamily: 'monospace', fontWeight: 900 }}>
-                            ESCALATE
-                          </span>
-                        </div>
-
-                        <div style={{ fontSize: '11px', color: '#fee2e2', fontFamily: 'monospace', lineHeight: 1.5, background: 'rgba(0, 0, 0, 0.5)', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.4)' }}>
-                          <strong>Critical Safety Notice:</strong> {coreDiagnostic.vision_analysis.detected_anomaly}. Automated rework is locked to protect operator safety and equipment integrity.
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', background: 'rgba(0,0,0,0.4)', padding: '10px 12px', borderRadius: '8px', fontSize: '10.5px', fontFamily: 'monospace' }}>
-                          <div style={{ color: '#fca5a5' }}>
-                            <strong>Routing Queue:</strong> Senior Engineer Dispatch Queue
-                          </div>
-                          <div style={{ color: '#fca5a5' }}>
-                            <strong>Required Engineer Tier:</strong> {coreDiagnostic.database_routing_filter.minimum_engineer_tier}
-                          </div>
-                          <div style={{ color: '#fca5a5' }}>
-                            <strong>Target Fault Tag:</strong> {coreDiagnostic.database_routing_filter.target_fault_tag || 'HIGH_IMPEDANCE_ARC_RISK'}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.playSuccess();
-                            triggerToast('🚨 Ticket dispatched to Senior Engineering Fleet queue.');
-                          }}
-                          className="tactical-brushed-silver-btn"
-                          style={{
-                            padding: '12px',
-                            borderRadius: '8px',
-                            fontSize: '11.5px',
-                            fontFamily: 'monospace',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          🚨 Dispatch to Senior Engineer Queue
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* ======================================================== */}
-                {/* SPOKEN TRIBAL & MULTILINGUAL VOICE ASSISTANT CARD        */}
-                {/* ======================================================== */}
-                <div
-                  id="tribal-voice-assistant-card"
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: darkModeTheme
-                      ? 'linear-gradient(135deg, #111827 0%, #090d16 100%)'
-                      : '#f8fafc',
-                    border: '1px solid #323844',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <Volume2 style={{ width: '16px', height: '16px', color: '#c084fc' }} />
-                      <div>
-                        <div style={{ fontSize: '11.5px', fontWeight: 900, fontFamily: 'monospace', color: darkModeTheme ? '#ffffff' : '#0f172a' }}>
-                          VOICE EXPLAINER
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div>
-                      <label style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                        1. Choose spoken language
-                      </label>
-                      <select
-                        value={selectedTribeVoice}
-                        onChange={(e) => {
-                          setSelectedTribeVoice(e.target.value);
-                          setCustomTribeInput('');
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          background: darkModeTheme ? '#090d16' : '#ffffff',
-                          border: '1px solid #334155',
-                          color: darkModeTheme ? '#ffffff' : '#0f172a',
-                          fontSize: '11px',
-                          fontFamily: 'monospace',
-                          outline: 'none'
-                        }}
-                      >
-                        {TRIBE_VOICE_CATALOG.map((t) => (
-                          <option key={t.code} value={t.code}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                        2. Type your preferred language
-                      </label>
-                      <input
-                        type="text"
-                        value={customTribeInput}
-                        onChange={(e) => setCustomTribeInput(e.target.value)}
-                        placeholder="Type your preferred language..."
-                        style={{
-                          width: '100%',
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          background: darkModeTheme ? '#090d16' : '#ffffff',
-                          border: '1px solid #334155',
-                          color: darkModeTheme ? '#ffffff' : '#0f172a',
-                          fontSize: '11px',
-                          fontFamily: 'monospace',
-                          boxSizing: 'border-box',
-                          outline: 'none'
-                        }}
-                      />
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        type="button"
-                        id="play-tribe-voice-btn"
-                        onClick={handlePlayTribeVoice}
-                        style={{
-                          flex: 1,
-                          padding: '10px 12px',
-                          borderRadius: '8px',
-                          background: 'linear-gradient(135deg, #9333ea 0%, #7e22ce 100%)',
-                          border: '1px solid #c084fc',
-                          color: '#ffffff',
-                          fontSize: '11.5px',
-                          fontFamily: 'monospace',
-                          fontWeight: 900,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px',
-                          boxShadow: '0 4px 14px rgba(147, 51, 234, 0.35)'
-                        }}
-                      >
-                        <Play style={{ width: '14px', height: '14px', fill: '#ffffff' }} />
-                        <span>{isSpeakingTribeVoice ? 'Speaking Now... (Tap to Replay)' : '🔊 Play Voice Explainer'}</span>
-                      </button>
-
-                      {isSpeakingTribeVoice && (
-                        <button
-                          type="button"
-                          onClick={handleStopTribeVoice}
-                          style={{
-                            padding: '10px 12px',
-                            borderRadius: '8px',
-                            background: 'rgba(239, 68, 68, 0.2)',
-                            border: '1px solid #ef4444',
-                            color: '#fca5a5',
-                            fontSize: '11px',
-                            fontFamily: 'monospace',
-                            fontWeight: 'bold',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Square style={{ width: '12px', height: '12px', fill: '#fca5a5' }} />
-                          <span>Stop</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {spokenTranscriptPreview && (
-                      <div
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          background: 'rgba(168, 85, 247, 0.1)',
-                          border: '1px solid rgba(168, 85, 247, 0.3)',
-                          fontSize: '10.5px',
-                          fontFamily: 'monospace',
-                          color: darkModeTheme ? '#e9d5ff' : '#581c87',
-                          lineHeight: 1.5
-                        }}
-                      >
-                        🔊 <strong>Spoken Audio Output:</strong> &ldquo;{spokenTranscriptPreview}&rdquo;
-                      </div>
-                    )}
-                  </div>
-                </div>
 
                 {/* ======================================================== */}
                 {/* CIRCUIT DEFECT IDENTIFIED — DEDICATED VOICE EXPLAINER TEXT DISPLAY */}
@@ -18740,7 +17656,7 @@ export function App() {
                     boxShadow: (scanResult || coreDiagnostic)
                       ? '0 8px 24px rgba(56, 189, 248, 0.2)'
                       : 'none',
-                    display: 'flex',
+                    display: coreDiagnostic?.status === 'SUCCESS' && coreDiagnostic?.fault_detected === true && coreDiagnostic?.vision_analysis?.board_condition === 'DEFECTIVE' ? 'flex' : 'none',
                     flexDirection: 'column',
                     gap: '12px'
                   }}
@@ -18750,10 +17666,10 @@ export function App() {
                       <AlertTriangle style={{ width: '18px', height: '18px', color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8' }} />
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: darkModeTheme ? '#ffffff' : '#0f172a', letterSpacing: '0.6px' }}>
-                          CIRCUIT DEFECT IDENTIFIED
+                          TECHNICIAN REVIEW — VISUAL FINDING
                         </div>
                         <div style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8' }}>
-                          Voice Explainer Audio &amp; Text Synchronization Feed
+                          Only findings confirmed by the live backend inspection are shown
                         </div>
                       </div>
                     </div>
@@ -18769,7 +17685,7 @@ export function App() {
                         color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8'
                       }}
                     >
-                      {(scanResult || coreDiagnostic) ? 'DEFECT VERIFIED' : 'AWAITING INSPECTION'}
+                      {'BACKEND FINDING — REVIEW REQUIRED'}
                     </span>
                   </div>
 
@@ -18778,10 +17694,10 @@ export function App() {
                       {/* Identified Defect Box */}
                       <div style={{ padding: '10px 12px', borderRadius: '8px', background: darkModeTheme ? '#090d16' : '#f1f5f9', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
                         <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Identified Defect &amp; Hardware Target
+                          Visible Finding (Requires Technician Review)
                         </div>
                         <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: '#38bdf8' }}>
-                          {scanResult?.detectedFaults || coreDiagnostic?.vision_analysis?.detected_anomaly || coreDiagnostic?.vision_analysis?.fault_tag || 'Pin 4 solder joint bridging anomaly'}
+                          {coreDiagnostic?.vision_analysis?.detected_anomaly || coreDiagnostic?.vision_analysis?.fault_tag || 'No specific visible finding was returned.'}
                         </div>
                       </div>
 
@@ -18791,33 +17707,33 @@ export function App() {
                           Diagnostic Anomaly Explanation
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#cbd5e1' : '#334155', lineHeight: 1.5 }}>
-                          {scanResult?.details || coreDiagnostic?.circuit_reasoning?.knowledge_base_reference || 'Micro-void air pocket identified with excessive solder causing thermal bridging across Pin 4 and Pin 5.'}
+                          {coreDiagnostic?.technical_findings || coreDiagnostic?.simple_explanation || 'No additional diagnostic explanation was returned by the backend.'}
                         </div>
                       </div>
 
                       {/* Recommended Repair Steps Box */}
                       <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
                         <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#34d399', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Actionable Repair &amp; Remediation Steps
+                          Safe Next Action
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#a7f3d0' : '#065f46', lineHeight: 1.5 }}>
-                          {scanResult?.remediationSteps || (coreDiagnostic?.circuit_reasoning?.repair_steps ? coreDiagnostic.circuit_reasoning.repair_steps.join(', ') : 'Apply RMA flux along the bridge, set soldering iron to 245 degrees Celsius, draw bridge away using copper braid, and inspect for clean clearance.')}
+                          Do not attempt a hands-on repair based on this camera result. Stop using the equipment if a fault is suspected and have a qualified technician inspect it.
                         </div>
                       </div>
 
                       {/* Safety & Confidence Meters */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
                         <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VERIFIED CONFIDENCE</div>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VISION MODEL CONFIDENCE</div>
                           <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
-                            {scanResult?.confidence || (coreDiagnostic?.vision_analysis?.vision_confidence_score ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : '99.4%')}
+                            {typeof coreDiagnostic?.vision_analysis?.vision_confidence_score === 'number' ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : 'Not reported'}
                           </div>
                         </div>
 
                         <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ZERO-ENERGY STATE</div>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ELECTRICAL SAFETY</div>
                           <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#10b981' }}>
-                            MANDATORY (LDL)
+                            Not verified by camera
                           </div>
                         </div>
                       </div>
@@ -18844,16 +17760,16 @@ export function App() {
                         }}
                       >
                         <Volume2 style={{ width: '14px', height: '14px' }} />
-                        <span>{isSpeakingVoice ? 'Speaking Defect & Repair Instructions... (Tap to Replay)' : '🔊 Read Defect & Repair Instructions Aloud'}</span>
+                        <span>{isSpeakingVoice ? 'Speaking inspection finding... (Tap to Replay)' : '🔊 Read Inspection Finding Aloud'}</span>
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                        No snapshot or inspection has been submitted yet. Snap a picture with your live camera sensor or upload an image above, then tap <strong>Run Verification</strong>.
+                        No backend-confirmed defect is available to display. Capture a new image with the live rear camera and run the online inspection.
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#38bdf8', fontFamily: 'monospace' }}>
-                        ℹ️ When you tap Play Voice Explainer now, the voice will welcome you and guide you to snap a picture. After inspection completes, it reads the identified defect, explanation, and repair instructions.
+                        Hands-on repair instructions are not generated or spoken by this screen.
                       </div>
                     </div>
                   )}
@@ -20799,7 +19715,7 @@ export function App() {
                             style={{ width: '14px', height: '14px', color: '#38bdf8', flexShrink: 0 }}
                           />
                           <span style={{ fontSize: '11px', fontWeight: 900, fontFamily: 'monospace', color: '#f8fafc', letterSpacing: '0.4px' }}>
-                            Qorvex is thinking live...
+                            Qorvex is working on your request...
                           </span>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -29234,44 +28150,84 @@ export function App() {
                 </div>
               </div>
 
-              {/* DEVICE SHARE / COPY LINK */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    sound.playClick();
+                    try {
+                      await navigator.clipboard.writeText(shareTargetPost.content || '');
+                      triggerToast('Post text copied.');
+                    } catch {
+                      triggerToast('Could not copy the post text. Please try again.');
+                    }
+                  }}
+                  style={{
+                    width: '100%', padding: '11px 12px', borderRadius: '10px',
+                    background: darkModeTheme ? '#161b26' : '#f1f5f9',
+                    border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
+                    color: darkModeTheme ? '#ffffff' : '#0f172a',
+                    fontSize: '11.5px', fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
+                  }}
+                >
+                  Copy text
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    sound.playClick();
+                    const shareUrl = new URL(window.location.href);
+                    shareUrl.searchParams.set('post', String(shareTargetPost.id));
+                    try {
+                      await navigator.clipboard.writeText(shareUrl.toString());
+                      triggerToast('Post link copied.');
+                    } catch {
+                      triggerToast('Could not copy the post link. Please try again.');
+                    }
+                  }}
+                  style={{
+                    width: '100%', padding: '11px 12px', borderRadius: '10px',
+                    background: darkModeTheme ? '#161b26' : '#f1f5f9',
+                    border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
+                    color: darkModeTheme ? '#ffffff' : '#0f172a',
+                    fontSize: '11.5px', fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
+                  }}
+                >
+                  Copy link
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={async () => {
                   sound.playClick();
-                  const shareUrl = window.location.origin;
-                  const shareText = `⚡ CHIXUS Post by ${shareTargetPost.author}:\n"${shareTargetPost.content}"\n${shareUrl}`;
-                  try {
-                    if (navigator.clipboard) {
-                      await navigator.clipboard.writeText(shareText);
-                    }
-                  } catch {}
+                  const shareUrl = new URL(window.location.href);
+                  shareUrl.searchParams.set('post', String(shareTargetPost.id));
                   if (typeof navigator !== 'undefined' && navigator.share) {
                     try {
                       await navigator.share({
                         title: `CHIXUS Post by ${shareTargetPost.author}`,
                         text: shareTargetPost.content,
-                        url: shareUrl
+                        url: shareUrl.toString()
                       });
                     } catch {}
+                  } else {
+                    try {
+                      await navigator.clipboard.writeText(shareUrl.toString());
+                      triggerToast('Post link copied.');
+                    } catch {
+                      triggerToast('Could not share this post. Please try again.');
+                    }
                   }
                   setIsShareDrawerOpen(false);
-                  triggerToast('⚡ Shared via Device Share!');
                 }}
                 style={{
-                  width: '100%',
-                  padding: '11px 12px',
-                  borderRadius: '10px',
-                  background: darkModeTheme ? '#161b26' : '#f1f5f9',
-                  border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.22)' : '1px solid #cbd5e1',
-                  color: darkModeTheme ? '#ffffff' : '#0f172a',
-                  fontSize: '11.5px',
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold',
-                  cursor: 'pointer'
+                  width: '100%', padding: '11px 12px', borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
+                  border: '1px solid #38bdf8', color: '#ffffff', fontSize: '11.5px',
+                  fontFamily: 'monospace', fontWeight: 'bold', cursor: 'pointer'
                 }}
               >
-                Share via Device / Copy Text
+                Share post
               </button>
             </div>
           </div>
