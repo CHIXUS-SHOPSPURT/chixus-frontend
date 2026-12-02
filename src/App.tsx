@@ -17215,11 +17215,7 @@ export function App() {
                     </div>
                   ) : selectedCircuitImage ? (
                     <div
-                      onClick={() => {
-                        if (true) {
-                          setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' });
-                        }
-                      }}
+                      onClick={() => setLightboxImage({ url: selectedCircuitImage, title: 'Visual Inspector Capture' })}
                       style={{
                         width: '100%',
                         height: '280px',
