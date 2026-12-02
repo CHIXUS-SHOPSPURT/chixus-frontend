@@ -1975,27 +1975,39 @@ Provide:
 
   app.post('/api/presence/heartbeat', (req: Request, res: Response) => {
     try {
-      const { operatorId, fullName, visibility } = req.body || {};
-      const cleanId = String(operatorId || '').trim().toUpperCase();
-      const cleanName = String(fullName || '').trim();
-      const vis = visibility === 'stealth_offline' ? 'stealth_offline' : 'public_live';
+      const body = req.body || {};
+      const cleanId = String(body.operatorId || body.operator_id || body.chixus_id || body.userId || '').trim().toUpperCase();
+      const cleanName = String(body.fullName || body.full_name || body.name || '').trim();
+      const rawStatus = String(body.status || '').trim().toLowerCase();
+      const vis =
+        body.visibility === 'stealth_offline' || rawStatus === 'offline'
+          ? 'stealth_offline'
+          : 'public_live';
       const now = Date.now();
 
       if (cleanId) {
-        presenceRecords.set(cleanId, {
-          id: cleanId,
-          name: cleanName,
-          lastSeen: now,
-          visibility: vis
-        });
+        if (vis === 'stealth_offline') {
+          presenceRecords.delete(cleanId);
+        } else {
+          presenceRecords.set(cleanId, {
+            id: cleanId,
+            name: cleanName,
+            lastSeen: now,
+            visibility: vis
+          });
+        }
       }
       if (cleanName) {
-        presenceRecords.set(cleanName.toLowerCase(), {
-          id: cleanId,
-          name: cleanName,
-          lastSeen: now,
-          visibility: vis
-        });
+        if (vis === 'stealth_offline') {
+          presenceRecords.delete(cleanName.toLowerCase());
+        } else {
+          presenceRecords.set(cleanName.toLowerCase(), {
+            id: cleanId,
+            name: cleanName,
+            lastSeen: now,
+            visibility: vis
+          });
+        }
       }
 
       // Purge entries older than 45 seconds
@@ -2005,13 +2017,28 @@ Provide:
         }
       }
 
-      const activeOnlineList = Array.from(presenceRecords.values())
-        .filter((r) => r.visibility !== 'stealth_offline' && now - r.lastSeen <= 45000)
-        .map((r) => r.id);
+      const activeRecords = Array.from(presenceRecords.values()).filter(
+        (r) => r.visibility !== 'stealth_offline' && now - r.lastSeen <= 45000
+      );
+      const activeOnlineList = Array.from(new Set(activeRecords.map((r) => r.id).filter(Boolean)));
+      const onlineUsers = activeOnlineList.map((id) => {
+        const rec = activeRecords.find((r) => r.id === id);
+        return {
+          operator_id: id,
+          chixus_id: id,
+          full_name: rec?.name || ''
+        };
+      });
 
-      return res.json({ status: 'ok', onlineOperators: Array.from(new Set(activeOnlineList)) });
+      return res.json({
+        status: 'ok',
+        ttl_seconds: 45,
+        onlineOperators: activeOnlineList,
+        online_users: onlineUsers,
+        users: onlineUsers
+      });
     } catch {
-      return res.json({ status: 'ok', onlineOperators: [] });
+      return res.json({ status: 'ok', ttl_seconds: 45, onlineOperators: [], online_users: [], users: [] });
     }
   });
 
@@ -2024,21 +2051,41 @@ Provide:
         }
       }
 
-      const activeOnlineList = Array.from(presenceRecords.values())
-        .filter((r) => r.visibility !== 'stealth_offline' && now - r.lastSeen <= 45000)
-        .map((r) => r.id);
-
-      const activeOnlineNames = Array.from(presenceRecords.values())
-        .filter((r) => r.visibility !== 'stealth_offline' && now - r.lastSeen <= 45000)
-        .map((r) => r.name.toLowerCase());
+      const activeRecords = Array.from(presenceRecords.values()).filter(
+        (r) => r.visibility !== 'stealth_offline' && now - r.lastSeen <= 45000
+      );
+      const activeOnlineList = Array.from(new Set(activeRecords.map((r) => r.id).filter(Boolean)));
+      const activeOnlineNames = Array.from(new Set(activeRecords.map((r) => r.name.toLowerCase()).filter(Boolean)));
+      const onlineUsers = activeOnlineList.map((id) => {
+        const rec = activeRecords.find((r) => r.id === id);
+        return {
+          operator_id: id,
+          chixus_id: id,
+          full_name: rec?.name || ''
+        };
+      });
 
       return res.json({
         status: 'success',
-        onlineOperators: Array.from(new Set(activeOnlineList)),
-        onlineNames: Array.from(new Set(activeOnlineNames))
+        ttl_seconds: 45,
+        online_count: activeOnlineList.length,
+        count: activeOnlineList.length,
+        onlineOperators: activeOnlineList,
+        onlineNames: activeOnlineNames,
+        online_users: onlineUsers,
+        users: onlineUsers
       });
     } catch {
-      return res.json({ status: 'success', onlineOperators: [], onlineNames: [] });
+      return res.json({
+        status: 'success',
+        ttl_seconds: 45,
+        online_count: 0,
+        count: 0,
+        onlineOperators: [],
+        onlineNames: [],
+        online_users: [],
+        users: []
+      });
     }
   });
 
@@ -2209,17 +2256,17 @@ Provide:
           username: matchedUser.username || matchedUser.id,
           name: matchedUser.full_name,
           full_name: matchedUser.full_name,
-          role: matchedUser.role || 'Verified Systems Operator',
-          headline: matchedUser.headline || 'Verified Hardware & Telemetry Operator',
-          location: matchedUser.location || 'Global Grid // Sovereign Sector',
+          role: matchedUser.role || '',
+          headline: matchedUser.headline || '',
+          location: matchedUser.location || '',
           avatar: matchedUser.avatar || '',
           avatar_url: matchedUser.avatar || '',
           country: matchedUser.country || 'Nigeria',
           phone: matchedUser.phone || '',
           email: matchedUser.email || '',
-          inspections: 142,
-          faults: 18,
-          accuracy: 99.2
+          inspections: Number((matchedUser as any).inspections ?? 0) || 0,
+          faults: Number((matchedUser as any).faults ?? 0) || 0,
+          accuracy: Number((matchedUser as any).accuracy ?? 0) || 0
         }
       });
     } catch {

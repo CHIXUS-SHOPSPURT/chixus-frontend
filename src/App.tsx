@@ -136,6 +136,7 @@ import {
   registerUnauthorizedHandler,
   requestEmailAddressChange,
   requestPhoneNumberChange,
+  sanitizeOperatorHeadline,
   saveUserPreferences,
   writePersistedLocalPreferences
 } from './services/accountService';
@@ -592,7 +593,7 @@ function normalizePostWithReshare(post: PostItem): PostItem {
   let extractedClientId = post.clientId;
   let extractedAuthor = post.author;
   let extractedAuthorId = post.authorId ? post.authorId.trim().toUpperCase() : undefined;
-  let extractedBadge = post.badge === 'CHIXUS Hardware & Grid Operator' ? '' : (post.badge || '');
+  let extractedBadge = sanitizeOperatorHeadline(post.badge);
   let extractedAvatar = post.avatar;
   let extractedLikedBy: string[] = Array.isArray(post.likedByNodeIds)
     ? post.likedByNodeIds.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
@@ -624,7 +625,7 @@ function normalizePostWithReshare(post: PostItem): PostItem {
         extractedAuthor = parsedMeta.author;
       }
       if (typeof parsedMeta.badge === 'string' && (authorIdWasCorrupted || !extractedBadge)) {
-        extractedBadge = parsedMeta.badge === 'CHIXUS Hardware & Grid Operator' ? '' : parsedMeta.badge;
+        extractedBadge = sanitizeOperatorHeadline(parsedMeta.badge);
       }
       if (
         parsedMeta.avatar &&
@@ -726,7 +727,7 @@ function normalizePostWithReshare(post: PostItem): PostItem {
     resharedPost: extractedReshare
       ? {
           ...extractedReshare,
-          badge: extractedReshare.badge === 'CHIXUS Hardware & Grid Operator' ? '' : (extractedReshare.badge || ''),
+          badge: sanitizeOperatorHeadline(extractedReshare.badge),
           postMedia: extractedReshare.postMedia || post.postMedia
         }
       : undefined
@@ -922,6 +923,7 @@ function safeSaveScanLogsToLocalStorage(logs: ScanLog[]): void {
 
 interface UserNode {
   id?: string;
+  operatorId?: string;
   name: string;
   headline?: string;
   badge?: string;
@@ -933,6 +935,13 @@ interface UserNode {
   company?: string;
   summary?: string;
   cover?: string;
+  email?: string;
+  phoneNumber?: string;
+  isPublic?: boolean;
+  showContactInfo?: boolean;
+  showInspectionCounts?: boolean;
+  isIdPublic?: boolean;
+  isVerified?: boolean;
   isConnected?: boolean;
 }
 
@@ -943,7 +952,6 @@ interface Contact {
   status: string;
   avatar?: string;
   isBlocked?: boolean;
-  isSimulatedOnline?: boolean;
   isSimulatedOffline?: boolean;
 }
 
@@ -1903,6 +1911,13 @@ export function App() {
   const seenIncomingDmIdsRef = useRef<Set<string>>(new Set());
   const hasCompletedInitialDmSyncRef = useRef<boolean>(false);
   const appUpdateCheckedRef = useRef<boolean>(false);
+  const [hasLoadedFeed, setHasLoadedFeed] = useState<boolean>(false);
+  const [feedLoadError, setFeedLoadError] = useState<string | null>(null);
+  const [feedRetryTick, setFeedRetryTick] = useState<number>(0);
+  const lastSyncedBackendProfileSigRef = useRef<string>('');
+  const lastPresenceSuccessAtRef = useRef<number>(0);
+  const presenceTtlMsRef = useRef<number>(90000);
+  const presenceConsecutiveFailuresRef = useRef<number>(0);
   const [accountVerificationModal, setAccountVerificationModal] = useState<{
     status: 'verifying' | 'success' | 'error';
     type: 'phone_change' | 'email_change';
@@ -2055,7 +2070,13 @@ export function App() {
     role?: string;
     inspections?: number;
     faults?: number;
-    accuracy?: number;
+    accuracy?: number | string;
+    isPublic?: boolean;
+    showContactInfo?: boolean;
+    showInspectionCounts?: boolean;
+    isIdPublic?: boolean;
+    email?: string;
+    phoneNumber?: string;
   } | null>(null);
   const [nodeSearchError, setNodeSearchError] = useState<string | null>(null);
   const [sentLinkRequests, setSentLinkRequests] = useState<string[]>([]);
@@ -2136,10 +2157,11 @@ export function App() {
 
   const applyAuthenticatedIdentity = (identity: PermanentUserIdentity) => {
     const permanentChixusId = (identity.chixus_id || currentUserProfile?.secretId || generatedSecretID || '').trim().toUpperCase();
+    const cleanIdentityHeadline = sanitizeOperatorHeadline(identity.headline);
+    const cleanExistingHeadline = sanitizeOperatorHeadline(currentUserProfile?.headline);
     const nextAvatar =
-      identity.avatar_url && !String(identity.avatar_url).includes('dicebear.com')
-        ? identity.avatar_url
-        : currentUserProfile?.avatarUrl || avatarUrl;
+      pickBestAvatar(identity.avatar_url, currentUserProfile?.avatarUrl, avatarUrl) ||
+      defaultBlankOperatorAvatar;
     const nextCover = identity.cover_url || currentUserProfile?.coverUrl || coverUrl;
 
     const mergedProfile = {
@@ -2147,7 +2169,7 @@ export function App() {
       internalId: identity.internal_id || currentUserProfile?.internalId || permanentChixusId,
       username: identity.username || permanentChixusId,
       fullName: identity.full_name || currentUserProfile?.fullName || permanentChixusId,
-      location: identity.location || currentUserProfile?.location || 'Sector Relay // Nigeria',
+      location: identity.location || currentUserProfile?.location || '',
       email: identity.email || currentUserProfile?.email || '',
       phoneNumber: identity.phone_number || currentUserProfile?.phoneNumber || '',
       pendingPhone: identity.pending_phone ?? null,
@@ -2156,7 +2178,7 @@ export function App() {
       faultsIsolated: identity.faults_isolated ?? currentUserProfile?.faultsIsolated ?? 0,
       aiScanAccuracy: identity.ai_scan_accuracy || currentUserProfile?.aiScanAccuracy || '0.0%',
       secretId: permanentChixusId,
-      headline: identity.headline ?? currentUserProfile?.headline ?? '',
+      headline: cleanIdentityHeadline || cleanExistingHeadline || '',
       avatarUrl: nextAvatar,
       coverUrl: nextCover,
       summary: identity.summary ?? currentUserProfile?.summary ?? ''
@@ -2175,7 +2197,7 @@ export function App() {
     setUserInspectionsConducted(mergedProfile.inspectionsConducted);
     setUserFaultsIsolated(mergedProfile.faultsIsolated);
     setUserAiScanAccuracy(mergedProfile.aiScanAccuracy);
-    if (nextAvatar) setAvatarUrl(nextAvatar);
+    if (isRealCustomAvatar(nextAvatar)) setAvatarUrl(nextAvatar);
     if (nextCover) setCoverUrl(nextCover);
     if (typeof mergedProfile.summary === 'string') setExecutiveSummary(mergedProfile.summary);
     safeSaveUserProfileToStorage(mergedProfile);
@@ -2185,14 +2207,64 @@ export function App() {
     if (isGuestMode || !getAuthToken()) return;
     setIsLoadingPreferences(true);
 
-    const [acctRes, prefRes] = await Promise.allSettled([
+    const activeFallbackId = (currentUserProfile?.secretId || generatedSecretID || '').trim().toUpperCase();
+    const [acctRes, prefRes, pubProfRes] = await Promise.allSettled([
       fetchAuthenticatedAccount(),
-      fetchUserPreferences()
+      fetchUserPreferences(),
+      activeFallbackId
+        ? fetch(API_ENDPOINTS.USER_PROFILE(activeFallbackId), {
+            credentials: 'include',
+            headers: getAuthHeaders()
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null)
     ]);
 
-    const resolvedId = acctRes.status === 'fulfilled' ? acctRes.value.chixus_id : currentUserProfile?.secretId;
+    const resolvedId = acctRes.status === 'fulfilled' ? acctRes.value.chixus_id : activeFallbackId;
+    let publicProfileData =
+      pubProfRes.status === 'fulfilled' && pubProfRes.value
+        ? pubProfRes.value?.profile || pubProfRes.value?.user || pubProfRes.value
+        : null;
+
+    if (!publicProfileData && resolvedId && resolvedId !== activeFallbackId) {
+      try {
+        const r2 = await fetch(API_ENDPOINTS.USER_PROFILE(resolvedId), {
+          credentials: 'include',
+          headers: getAuthHeaders()
+        });
+        const j2 = r2.ok ? await r2.json().catch(() => null) : null;
+        publicProfileData = j2?.profile || j2?.user || j2 || null;
+      } catch {}
+    }
+
     if (acctRes.status === 'fulfilled') {
-      applyAuthenticatedIdentity(acctRes.value);
+      const mergedIdentity: PermanentUserIdentity = {
+        ...acctRes.value,
+        avatar_url:
+          pickBestAvatar(
+            publicProfileData?.avatarUrl || publicProfileData?.avatar_url || publicProfileData?.avatar,
+            acctRes.value.avatar_url
+          ) || acctRes.value.avatar_url,
+        cover_url:
+          publicProfileData?.coverUrl || publicProfileData?.cover_url || acctRes.value.cover_url,
+        summary:
+          typeof publicProfileData?.summary === 'string' && publicProfileData.summary.trim()
+            ? publicProfileData.summary
+            : acctRes.value.summary,
+        headline:
+          sanitizeOperatorHeadline(acctRes.value.headline) ||
+          sanitizeOperatorHeadline(publicProfileData?.headline) ||
+          '',
+        inspections_conducted:
+          Number(publicProfileData?.metrics?.totalInspections ?? acctRes.value.inspections_conducted ?? 0) || 0,
+        faults_isolated:
+          Number(publicProfileData?.metrics?.faultsIsolated ?? acctRes.value.faults_isolated ?? 0) || 0,
+        ai_scan_accuracy: String(
+          publicProfileData?.metrics?.aiScanAccuracy || acctRes.value.ai_scan_accuracy || '0.0%'
+        )
+      };
+      applyAuthenticatedIdentity(mergedIdentity);
     }
     if (prefRes.status === 'fulfilled') {
       applyPreferencesLocally(
@@ -2543,16 +2615,15 @@ export function App() {
 
   const [userHeadline, setUserHeadline] = useState<string>(() => {
     try {
-      const isAutoHeadline = (val: string) =>
-        val.trim() === 'CHIXUS Hardware & Grid Operator' ||
-        val.trim().toLowerCase().includes('verified hardware operator');
       const savedProfile = localStorage.getItem('chixus_current_user_profile');
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
-        if (typeof parsed.headline === 'string' && !isAutoHeadline(parsed.headline)) return parsed.headline;
+        if (typeof parsed.headline === 'string') {
+          const clean = sanitizeOperatorHeadline(parsed.headline);
+          if (clean) return clean;
+        }
       }
-      const rawH = localStorage.getItem('chixus_headline_v7') || '';
-      return isAutoHeadline(rawH) ? '' : rawH;
+      return sanitizeOperatorHeadline(localStorage.getItem('chixus_headline_v7') || '');
     } catch {
       return '';
     }
@@ -3046,6 +3117,48 @@ export function App() {
     return s.startsWith('data:image/') || s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/');
   };
 
+  // Quality scoring ensures crisp high-resolution avatars & URLs always outrank tiny compressed thumbnails
+  const getAvatarQualityScore = (av?: unknown): number => {
+    if (!isRealCustomAvatar(av)) return 0;
+    const s = av.trim();
+    if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/')) {
+      return 250000;
+    }
+    if (s.startsWith('data:image/')) {
+      return Math.min(200000, s.length);
+    }
+    return 1;
+  };
+
+  const pickBestAvatar = (...candidates: unknown[]): string => {
+    let best = '';
+    let bestScore = 0;
+    for (const c of candidates) {
+      if (!isRealCustomAvatar(c)) continue;
+      const score = getAvatarQualityScore(c);
+      if (score > bestScore) {
+        best = c.trim();
+        bestScore = score;
+      }
+    }
+    return best;
+  };
+
+  // Encode crisp avatar for backend JSON sync without aggressive 56x56 pixelation or silently dropping sync
+  const prepareAvatarForBackendSync = async (avatarDataUrl: string): Promise<string> => {
+    if (!isRealCustomAvatar(avatarDataUrl)) return '';
+    const trimmed = avatarDataUrl.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+      return trimmed;
+    }
+    if (trimmed.length <= 28000) return trimmed;
+    const step1 = await compressImageDataUrl(trimmed, 360, 0.84).catch(() => trimmed);
+    if (step1.length <= 28000) return step1;
+    const step2 = await compressImageDataUrl(trimmed, 240, 0.78).catch(() => step1);
+    if (step2.length <= 28000) return step2;
+    return await compressImageDataUrl(trimmed, 160, 0.72).catch(() => step2);
+  };
+
   // Helper to detect and strip unwanted auto-generated peer replies in normal human operator chats
   const isAutoGeneratedPeerReply = (msgOrText: any): boolean => {
     if (!msgOrText) return false;
@@ -3065,7 +3178,7 @@ export function App() {
     return false;
   };
 
-  // Synchronous helper to get the latest custom profile picture of any peer across live directories, vaults, peerProfiles, contacts, requests, and search
+  // Synchronous helper to resolve the highest-quality avatar of any peer across vaults, peerProfiles, contacts, requests, and search
   const getLivePeerAvatar = (
     authorId?: string,
     authorName?: string,
@@ -3078,18 +3191,14 @@ export function App() {
   ): string => {
     const cleanId = (authorId || '').trim().toUpperCase();
     const cleanName = (authorName || '').trim().toLowerCase();
+    const candidates: unknown[] = [];
+
     try {
-      const lsDirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
-      if (lsDirRaw) {
-        const lsDir = JSON.parse(lsDirRaw);
-        if (cleanId && isRealCustomAvatar(lsDir[cleanId]?.avatar)) return lsDir[cleanId].avatar;
-        if (cleanName && isRealCustomAvatar(lsDir[`name:${cleanName}`]?.avatar)) return lsDir[`name:${cleanName}`].avatar;
-      }
       if (cleanId) {
         const vRaw = localStorage.getItem(`chixus_account_vault_v2_${cleanId}`);
         if (vRaw) {
           const vParsed = JSON.parse(vRaw);
-          if (isRealCustomAvatar(vParsed?.avatarUrl)) return vParsed.avatarUrl;
+          candidates.push(vParsed?.avatarUrl);
         }
       }
       const regRaw = localStorage.getItem('chixus_registered_users');
@@ -3101,21 +3210,22 @@ export function App() {
               (cleanId && String(u?.secretId || u?.frontendId || '').trim().toUpperCase() === cleanId) ||
               (cleanName && String(u?.fullName || '').trim().toLowerCase() === cleanName)
           );
-          if (isRealCustomAvatar(regMatch?.avatarUrl)) return regMatch.avatarUrl;
+          candidates.push(regMatch?.avatarUrl);
         }
+      }
+      const lsDirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
+      if (lsDirRaw) {
+        const lsDir = JSON.parse(lsDirRaw);
+        if (cleanId) candidates.push(lsDir[cleanId]?.avatar);
+        if (cleanName) candidates.push(lsDir[`name:${cleanName}`]?.avatar);
       }
     } catch {}
     if (peersMap) {
-      if (authorName && isRealCustomAvatar(peersMap[authorName]?.avatar)) {
-        return peersMap[authorName].avatar;
-      }
+      if (authorName) candidates.push(peersMap[authorName]?.avatar);
       for (const [k, val] of Object.entries(peersMap)) {
         const vId = String((val as any)?.verifiedId || (val as any)?.id || '').trim().toUpperCase();
-        if (
-          ((cleanId && vId === cleanId) || (cleanName && k.trim().toLowerCase() === cleanName)) &&
-          isRealCustomAvatar((val as any)?.avatar)
-        ) {
-          return (val as any).avatar;
+        if ((cleanId && vId === cleanId) || (cleanName && k.trim().toLowerCase() === cleanName)) {
+          candidates.push((val as any)?.avatar);
         }
       }
     }
@@ -3125,7 +3235,7 @@ export function App() {
           (cleanId && String(c.id || '').toUpperCase() === `C-${cleanId}`) ||
           (cleanName && String(c.name || '').trim().toLowerCase() === cleanName)
       );
-      if (isRealCustomAvatar(cMatch?.avatar)) return cMatch.avatar;
+      candidates.push(cMatch?.avatar);
     }
     if (reqsList && Array.isArray(reqsList)) {
       const rMatch = reqsList.find(
@@ -3133,7 +3243,7 @@ export function App() {
           (cleanId && String(r.username || '').trim().toUpperCase() === cleanId) ||
           (cleanName && String(r.name || '').trim().toLowerCase() === cleanName)
       );
-      if (isRealCustomAvatar(rMatch?.avatar)) return rMatch.avatar;
+      candidates.push(rMatch?.avatar);
     }
     if (notifsList && Array.isArray(notifsList)) {
       const nMatch = notifsList.find(
@@ -3141,21 +3251,19 @@ export function App() {
           (cleanId && String(n.senderId || '').trim().toUpperCase() === cleanId) ||
           (cleanName && String(n.senderName || '').trim().toLowerCase() === cleanName)
       );
-      if (isRealCustomAvatar(nMatch?.senderAvatar)) return nMatch.senderAvatar;
+      candidates.push(nMatch?.senderAvatar);
     }
     if (
       searchRes &&
       ((cleanId && String(searchRes.operator_id || searchRes.username || '').trim().toUpperCase() === cleanId) ||
-        (cleanName && String(searchRes.name || '').trim().toLowerCase() === cleanName)) &&
-      isRealCustomAvatar(searchRes.avatar)
+        (cleanName && String(searchRes.name || '').trim().toLowerCase() === cleanName))
     ) {
-      return searchRes.avatar;
+      candidates.push(searchRes.avatar_url || searchRes.avatar);
     }
-    if (isRealCustomAvatar(fallbackAvatar)) return fallbackAvatar!;
-    if (cleanId === 'CHI-7649-NG' || cleanId === 'CHI-4591-NG' || cleanName.includes('chinaza')) {
-      return chinazaAvatar;
-    }
-    return defaultBlankOperatorAvatar;
+    candidates.push(fallbackAvatar);
+
+    const best = pickBestAvatar(...candidates);
+    return best || defaultBlankOperatorAvatar;
   };
 
   // Authoritative helper to persist a user's updated profile picture permanently across all local vaults, IndexedDB, and Backend SQLite
@@ -3235,20 +3343,17 @@ export function App() {
         await localforage.setItem('chixus_idb_live_operator_avatars_v3', idbDir).catch(() => {});
       } catch {}
 
-      // 3. Generate compact thumbnail (< 2200 chars) for localStorage cross-tab broadcast & Backend SQLite sync
-      const compactThumb = newAvatarDataUrl.startsWith('data:image/')
-        ? await compressImageDataUrl(newAvatarDataUrl, 64, 0.55).catch(() => newAvatarDataUrl)
-        : newAvatarDataUrl;
-      const safeSqlThumb = compactThumb.length < 2500 ? compactThumb : '';
+      // 3. Store crisp backend-ready image and high-quality localStorage entry without downgrading to blurry 64px icons
+      const backendSyncAvatar = await prepareAvatarForBackendSync(newAvatarDataUrl);
 
       try {
         const lsDirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
         const lsDir = lsDirRaw ? JSON.parse(lsDirRaw) : {};
         const lsEntry = {
           id: myNodeId,
-          avatar: safeSqlThumb || (newAvatarDataUrl.length < 30000 ? newAvatarDataUrl : ''),
+          avatar: newAvatarDataUrl.length < 40000 ? newAvatarDataUrl : (backendSyncAvatar || newAvatarDataUrl),
           name: myCleanName,
-          headline: myCleanHead,
+          headline: sanitizeOperatorHeadline(myCleanHead),
           location: myCleanLoc,
           summary: myCleanSum,
           experiences: myCleanExps,
@@ -3348,19 +3453,19 @@ export function App() {
         }
       } catch {}
 
-      // 7. Sync avatar update to authenticated backend account & profile REST endpoints
-      if (safeSqlThumb && getAuthToken()) {
+      // 7. Sync crisp avatar update to authenticated backend account & profile REST endpoints
+      if (isRealCustomAvatar(backendSyncAvatar) && getAuthToken()) {
         await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
           method: 'PATCH',
           credentials: 'include',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ avatar: safeSqlThumb })
+          body: JSON.stringify({ avatar: backendSyncAvatar })
         }).catch(() => {});
         await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
           method: 'PUT',
           credentials: 'include',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ avatarUrl: safeSqlThumb })
+          body: JSON.stringify({ avatarUrl: backendSyncAvatar })
         }).catch(() => {});
       }
     } catch {}
@@ -3471,16 +3576,40 @@ export function App() {
           let sqlUserRow: any = null;
           if (getAuthToken()) {
             try {
-              const uRes = await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
-                credentials: 'include',
-                headers: getAuthHeaders()
-              });
-              const uData = uRes.ok ? await uRes.json().catch(() => null) : null;
+              const [uRes, pRes] = await Promise.allSettled([
+                fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+                  credentials: 'include',
+                  headers: getAuthHeaders()
+                }),
+                fetch(API_ENDPOINTS.USER_PROFILE(activeId), {
+                  credentials: 'include',
+                  headers: getAuthHeaders()
+                })
+              ]);
+              const uData =
+                uRes.status === 'fulfilled' && uRes.value.ok ? await uRes.value.json().catch(() => null) : null;
+              const pData =
+                pRes.status === 'fulfilled' && pRes.value.ok ? await pRes.value.json().catch(() => null) : null;
               const accObj = uData?.user || uData?.account || uData;
-              if (accObj && typeof accObj === 'object' && !accObj.detail && accObj.status !== 'error') {
+              const profObj = pData?.profile || pData?.user || pData;
+              if (
+                (accObj && typeof accObj === 'object' && !accObj.detail && accObj.status !== 'error') ||
+                (profObj && typeof profObj === 'object' && !profObj.detail && profObj.status !== 'error')
+              ) {
+                const bestBackendAvatar = pickBestAvatar(
+                  profObj?.avatarUrl,
+                  profObj?.avatar_url,
+                  profObj?.avatar,
+                  accObj?.avatar_url,
+                  accObj?.avatarUrl,
+                  accObj?.avatar
+                );
                 sqlUserRow = {
-                  ...accObj,
-                  avatar: accObj.avatar || accObj.avatar_url || accObj.avatarUrl || ''
+                  ...(accObj && typeof accObj === 'object' ? accObj : {}),
+                  full_name: accObj?.full_name || profObj?.name || '',
+                  headline: sanitizeOperatorHeadline(accObj?.headline) || sanitizeOperatorHeadline(profObj?.headline) || '',
+                  location: accObj?.location || profObj?.location || '',
+                  avatar: bestBackendAvatar
                 };
               }
             } catch {}
@@ -3503,13 +3632,13 @@ export function App() {
             (await localforage.getItem<string>(`chixus_idb_cover_v2_${activeId}`).catch(() => null)) ||
             (await localforage.getItem<string>(`chixus_idb_cover_${activeId}`).catch(() => null));
 
-          const chosenMyAvatar = [
+          const chosenMyAvatar = pickBestAvatar(
             myLiveDirAv,
             myIdbAv,
+            sqlUserRow?.avatar,
             myVault?.avatarUrl,
-            savedProf?.avatarUrl,
-            sqlUserRow?.avatar
-          ].find((a) => isRealCustomAvatar(a));
+            savedProf?.avatarUrl
+          );
 
           const finalMyAvatar = chosenMyAvatar || defaultBlankOperatorAvatar;
           const finalMyCover =
@@ -3530,8 +3659,7 @@ export function App() {
             setEditCoverPreview(finalMyCover);
             if (sqlUserRow) {
               const cleanDbName = sqlUserRow.full_name || savedProf?.fullName || userName;
-              const rawDbHead = sqlUserRow.headline || '';
-              const cleanDbHead = rawDbHead === 'CHIXUS Hardware & Grid Operator' ? '' : rawDbHead;
+              const cleanDbHead = sanitizeOperatorHeadline(sqlUserRow.headline);
               const cleanDbLoc = sqlUserRow.location || savedProf?.location || userLocation;
               if (cleanDbName) {
                 setUserName(cleanDbName);
@@ -3939,50 +4067,44 @@ export function App() {
 
         const authToken = getAuthToken();
         if (authToken && !isGuestMode && isAccountStateAligned && activeId && /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(activeId)) {
-          const safeName = (userName || savedProf?.fullName || 'Sovereign Operator').trim();
-          const safeLoc = (userLocation || savedProf?.location || 'Sector Relay // Nigeria').trim();
-          const rawActiveHead =
-            (userHeadline || savedProf?.headline || '') === 'CHIXUS Hardware & Grid Operator'
-              ? ''
-              : (userHeadline || savedProf?.headline || '').trim();
+          const safeName = (userName || savedProf?.fullName || activeId).trim();
+          const safeLoc = (userLocation || savedProf?.location || '').trim();
+          const rawActiveHead = sanitizeOperatorHeadline(userHeadline || savedProf?.headline || '');
+          const syncSig = `${activeId}|${safeName}|${safeLoc}|${rawActiveHead}|${avatarUrl?.slice(0, 64) || ''}`;
+          if (lastSyncedBackendProfileSigRef.current !== syncSig) {
+            lastSyncedBackendProfileSigRef.current = syncSig;
+            const preparedSyncAv = isRealCustomAvatar(avatarUrl)
+              ? await prepareAvatarForBackendSync(avatarUrl)
+              : '';
+            await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
+              method: 'PATCH',
+              credentials: 'include',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({
+                full_name: safeName,
+                location: safeLoc,
+                headline: rawActiveHead,
+                ...(isRealCustomAvatar(preparedSyncAv) ? { avatar: preparedSyncAv } : {})
+              })
+            }).catch(() => {});
 
-          let activeCompactAv = lsLiveDir[activeId]?.avatar || '';
-          if (isRealCustomAvatar(avatarUrl) && !isRealCustomAvatar(activeCompactAv)) {
-            if (avatarUrl.startsWith('data:image/')) {
-              activeCompactAv = await compressImageDataUrl(avatarUrl, 56, 0.5).catch(() => '');
-            } else if (avatarUrl.length < 2500) {
-              activeCompactAv = avatarUrl;
-            }
+            await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+              method: 'PUT',
+              credentials: 'include',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({
+                headline: rawActiveHead,
+                summary: executiveSummary || savedProf?.summary || '',
+                location: safeLoc,
+                ...(isRealCustomAvatar(preparedSyncAv) ? { avatarUrl: preparedSyncAv } : {})
+              })
+            }).catch(() => {});
           }
-
-          await fetch(API_ENDPOINTS.ACCOUNT_ME(), {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: getAuthHeaders(),
-            body: JSON.stringify({
-              full_name: safeName,
-              location: safeLoc,
-              headline: rawActiveHead,
-              ...(isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500 ? { avatar: activeCompactAv } : {})
-            })
-          }).catch(() => {});
-
-          await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
-            method: 'PUT',
-            credentials: 'include',
-            headers: getAuthHeaders(),
-            body: JSON.stringify({
-              headline: rawActiveHead,
-              summary: executiveSummary || savedProf?.summary || '',
-              location: safeLoc,
-              ...(isRealCustomAvatar(activeCompactAv) && activeCompactAv.length < 2500 ? { avatarUrl: activeCompactAv } : {})
-            })
-          }).catch(() => {});
         }
 
         // Fetch directory operators from authenticated REST endpoint (/api/users)
         let dbUserRows: any[] = [];
-        if (authToken) {
+        if (authToken && !isGuestMode) {
           const allUsersRes = await fetch(API_ENDPOINTS.USERS_LIST(), {
             credentials: 'include',
             headers: getAuthHeaders()
@@ -4060,19 +4182,19 @@ export function App() {
           ).trim();
           if (!uName) continue;
 
-          // Prioritize full-res IndexedDB / Vault custom avatar over compact SQLite thumbnail
-          const chosenAv = [
+          // Rank candidates by image quality so full-res URLs/images always beat tiny thumbnails
+          const chosenAv = pickBestAvatar(
             idbLiveDir[uId]?.avatar,
             idbAv,
             chinazaIdbAv,
             vaultObj?.avatarUrl,
             regAcc?.avatarUrl,
-            lsLiveDir[uId]?.avatar,
             uRow?.avatar,
-            peerProfiles[uName]?.avatar
-          ].find((a) => isRealCustomAvatar(a));
+            peerProfiles[uName]?.avatar,
+            lsLiveDir[uId]?.avatar
+          );
 
-          const finalPeerAv = chosenAv || (isChinazaRow ? chinazaAvatar : defaultBlankOperatorAvatar);
+          const finalPeerAv = chosenAv || defaultBlankOperatorAvatar;
           const rawUHead = String(
             vaultObj?.headline ??
               idbLiveDir[uId]?.headline ??
@@ -4081,14 +4203,14 @@ export function App() {
               uRow?.headline ??
               ''
           );
-          const cleanUHead = rawUHead === 'CHIXUS Hardware & Grid Operator' ? '' : rawUHead;
+          const cleanUHead = sanitizeOperatorHeadline(rawUHead);
           const cleanULoc = String(
             vaultObj?.location ||
               idbLiveDir[uId]?.location ||
               lsLiveDir[uId]?.location ||
               uRow?.location ||
               regAcc?.location ||
-              'Sector Relay // Nigeria'
+              ''
           );
           const cleanUSum = String(
             vaultObj?.summary ||
@@ -4166,9 +4288,10 @@ export function App() {
             const next = { ...prev };
             for (const entry of Object.values(liveById)) {
               const existing = next[entry.name];
+              const bestPeerAvatar = pickBestAvatar(entry.avatar, existing?.avatar) || existing?.avatar || entry.avatar;
               if (
                 !existing ||
-                existing.avatar !== entry.avatar ||
+                existing.avatar !== bestPeerAvatar ||
                 existing.headline !== entry.headline ||
                 existing.location !== entry.location ||
                 existing.summary !== entry.summary ||
@@ -4184,14 +4307,14 @@ export function App() {
                   badge: entry.headline,
                   headline: entry.headline,
                   location: entry.location,
-                  avatar: entry.avatar,
+                  avatar: bestPeerAvatar,
                   cover: existing?.cover || metallicBanner,
                   inspectionsConducted: entry.inspections || existing?.inspectionsConducted || 0,
                   faultsIsolated: entry.faults || existing?.faultsIsolated || 0,
                   aiScanAccuracy: entry.accuracy || existing?.aiScanAccuracy || '0.0%',
                   summary: entry.summary || existing?.summary || '',
                   experiences: entry.experiences?.length ? entry.experiences : (existing?.experiences || []),
-                  company: 'CHIXUS Mesh Network'
+                  company: ''
                 };
               }
             }
@@ -4207,17 +4330,18 @@ export function App() {
               if (c.id === CHIXUS_AI_BOT_ID || c.name === 'Qorvex' || c.name === 'Qordex' || c.name === 'CHIXUS AI') return c;
               const cNodeId = c.id.startsWith('c-') ? c.id.slice(2).trim().toUpperCase() : '';
               const liveMatch = (cNodeId && liveById[cNodeId]) || liveByName[c.name.trim().toLowerCase()];
-              const nextRole = liveMatch?.headline || c.role || 'Connected Operator';
+              const nextRole = sanitizeOperatorHeadline(liveMatch?.headline) || sanitizeOperatorHeadline(c.role) || '';
+              const nextAv = liveMatch ? pickBestAvatar(liveMatch.avatar, c.avatar) || c.avatar : c.avatar;
               if (
                 liveMatch &&
-                (c.avatar !== liveMatch.avatar || c.name !== liveMatch.name || c.role !== nextRole)
+                (c.avatar !== nextAv || c.name !== liveMatch.name || c.role !== nextRole)
               ) {
                 changed = true;
                 return {
                   ...c,
                   name: liveMatch.name || c.name,
                   role: nextRole,
-                  avatar: liveMatch.avatar
+                  avatar: nextAv
                 };
               }
               return c;
@@ -4225,7 +4349,7 @@ export function App() {
             return changed ? deduplicateContactsList(next) : prev;
           });
 
-          // Live-update selectedPeerProfile modal ONLY for the exact currently opened operator (never switch to another user)
+          // Live-update selectedPeerProfile modal ONLY for the exact currently opened operator
           setSelectedPeerProfile((prev: any) => {
             if (!prev || prev.name === 'Qorvex' || prev.name === 'Qordex' || prev.name === 'CHIXUS AI' || prev.operator_id === 'CHI-AI01-BOT') return prev;
             const opId = String(prev.operator_id || '').trim().toUpperCase();
@@ -4243,18 +4367,20 @@ export function App() {
             ) {
               return prev;
             }
+            const nextPeerAv = pickBestAvatar(liveMatch.avatar, prev.avatar) || prev.avatar;
+            const nextPeerHead = sanitizeOperatorHeadline(liveMatch.headline || prev.headline);
             if (
-              prev.avatar !== liveMatch.avatar ||
-              prev.headline !== liveMatch.headline ||
+              prev.avatar !== nextPeerAv ||
+              prev.headline !== nextPeerHead ||
               prev.location !== liveMatch.location ||
               prev.summary !== liveMatch.summary ||
               (liveMatch.experiences?.length || 0) !== (prev.experiences?.length || 0)
             ) {
               return {
                 ...prev,
-                avatar: liveMatch.avatar,
-                headline: liveMatch.headline || prev.headline,
-                badge: liveMatch.headline || prev.badge,
+                avatar: nextPeerAv,
+                headline: nextPeerHead,
+                badge: nextPeerHead,
                 location: liveMatch.location || prev.location,
                 summary: liveMatch.summary || prev.summary,
                 experiences: liveMatch.experiences?.length ? liveMatch.experiences : (prev.experiences || []),
@@ -4266,20 +4392,45 @@ export function App() {
             return prev;
           });
 
-          // Live-update nodeSearchResult card if currently displaying a searched peer
+          // Live-update nodeSearchResult card for searched peer OR self
           setNodeSearchResult((prev) => {
             if (!prev) return prev;
             const opId = String(prev.operator_id || prev.username || '').trim().toUpperCase();
-            if (opId && opId === activeId) return prev;
+            if (activeId && opId === activeId) {
+              const cleanSelfHead = sanitizeOperatorHeadline(userHeadline);
+              const bestSelfAv = pickBestAvatar(avatarUrl, prev.avatar) || defaultBlankOperatorAvatar;
+              if (
+                prev.name !== (userName || prev.name) ||
+                prev.avatar !== bestSelfAv ||
+                (prev.headline || '') !== cleanSelfHead ||
+                prev.location !== (userLocation || prev.location)
+              ) {
+                return {
+                  ...prev,
+                  name: userName || prev.name,
+                  avatar: bestSelfAv,
+                  avatar_url: bestSelfAv,
+                  headline: cleanSelfHead,
+                  role: cleanSelfHead,
+                  location: userLocation || prev.location
+                };
+              }
+              return prev;
+            }
             const liveMatch = (opId && liveById[opId]) || liveByName[String(prev.name || '').trim().toLowerCase()];
-            if (liveMatch && (prev.avatar !== liveMatch.avatar || prev.name !== liveMatch.name || prev.headline !== liveMatch.headline)) {
-              return {
-                ...prev,
-                name: liveMatch.name,
-                avatar: liveMatch.avatar,
-                headline: liveMatch.headline,
-                location: liveMatch.location || prev.location
-              };
+            if (liveMatch) {
+              const bestMatchAv = pickBestAvatar(liveMatch.avatar, prev.avatar) || prev.avatar;
+              const cleanMatchHead = sanitizeOperatorHeadline(liveMatch.headline);
+              if (prev.avatar !== bestMatchAv || prev.name !== liveMatch.name || prev.headline !== cleanMatchHead) {
+                return {
+                  ...prev,
+                  name: liveMatch.name,
+                  avatar: bestMatchAv,
+                  avatar_url: bestMatchAv,
+                  headline: cleanMatchHead,
+                  location: liveMatch.location || prev.location
+                };
+              }
             }
             return prev;
           });
@@ -4288,17 +4439,46 @@ export function App() {
         const deletedKeys = getDeletedPostKeys();
         const likesMap = getGlobalPostLikesMap();
 
-        // Fetch global posts from backend REST API (GET /api/posts)
-        const pRes = await fetch(API_ENDPOINTS.POSTS(), {
-          credentials: 'include',
-          headers: getAuthHeaders({ Accept: 'application/json' }),
+        // Fetch public community posts (works for both authenticated users and unregistered guests)
+        let pRes = await fetch(API_ENDPOINTS.POSTS(), {
+          credentials: isGuestMode ? 'omit' : 'include',
+          headers: isGuestMode ? { Accept: 'application/json' } : getAuthHeaders({ Accept: 'application/json' }),
           cache: 'no-store'
         }).catch(() => null);
-        const pData = pRes && pRes.ok ? await pRes.json().catch(() => null) : null;
+
+        if (!pRes || !pRes.ok) {
+          const fallbackFeedRes = await fetch(API_ENDPOINTS.FEED_POSTS(), {
+            credentials: isGuestMode ? 'omit' : 'include',
+            headers: isGuestMode ? { Accept: 'application/json' } : getAuthHeaders({ Accept: 'application/json' }),
+            cache: 'no-store'
+          }).catch(() => null);
+          if (fallbackFeedRes && fallbackFeedRes.ok) {
+            pRes = fallbackFeedRes;
+          }
+        }
+
+        if (!pRes || !pRes.ok) {
+          setHasLoadedFeed(true);
+          setFeedLoadError('Unable to reach public community feed right now. Tap Retry to reload.');
+          return;
+        }
+
+        const pData = await pRes.json().catch(() => null);
+        if (!pData) {
+          setHasLoadedFeed(true);
+          setFeedLoadError('Community feed returned an unreadable response. Tap Retry to reload.');
+          return;
+        }
+
+        setFeedLoadError(null);
         const backendRows: any[] = Array.isArray(pData)
           ? pData
           : Array.isArray(pData?.posts)
           ? pData.posts
+          : Array.isArray(pData?.items)
+          ? pData.items
+          : Array.isArray(pData?.results)
+          ? pData.results
           : Array.isArray(pData?.data)
           ? pData.data
           : [];
@@ -4307,46 +4487,44 @@ export function App() {
           const aid = String(authorIdRaw || '').trim().toUpperCase();
           const aname = String(authorNameRaw || '').trim();
           const liveMatch = (aid ? liveById[aid] : undefined) || (aname ? liveByName[aname.toLowerCase()] : undefined);
-          const isChinazaPeer =
-            aid === 'CHI-7649-NG' || aid === 'CHI-4591-NG' || aname.toLowerCase().includes('chinaza');
-          const bestAv = isRealCustomAvatar(liveMatch?.avatar)
-            ? liveMatch!.avatar
-            : isRealCustomAvatar(fallbackAv)
-            ? fallbackAv!
-            : isRealCustomAvatar(peerProfiles[aname]?.avatar)
-            ? peerProfiles[aname].avatar
-            : isChinazaPeer
-            ? (isRealCustomAvatar(peerProfiles['Chinaza Joseph']?.avatar) ? peerProfiles['Chinaza Joseph'].avatar : chinazaAvatar)
-            : defaultBlankOperatorAvatar;
+          const bestAv = pickBestAvatar(
+            liveMatch?.avatar,
+            fallbackAv,
+            peerProfiles[aname]?.avatar
+          );
           return {
-            name: liveMatch?.name || aname || aid || 'Sovereign Operator',
-            headline: liveMatch?.headline ?? '',
-            avatar: bestAv
+            name: liveMatch?.name || aname || aid || 'Operator',
+            headline: sanitizeOperatorHeadline(liveMatch?.headline),
+            avatar: bestAv || defaultBlankOperatorAvatar
           };
         };
 
-        // Build normalized remote posts, extracting immutable CHX_META authorId/author FIRST so posts are never misattributed across accounts
-        const remoteNormalized = backendRows
-          .map((row) => {
+        // Normalize backend rows defensively (never let one malformed post crash the entire community feed)
+        const remoteNormalized: PostItem[] = [];
+        for (const row of backendRows) {
+          if (!row || typeof row !== 'object') continue;
+          try {
             const bId = `backend-post-${row.id}`;
-            const rawRowAuthorId = (row.author_id || '').trim().toUpperCase();
-            const rawAuthorName = row.author_name || rawRowAuthorId || 'Sovereign Operator';
-            const rawContent = (row.content || '').trim();
-            const rowCreatedAt = parsePostTimestamp({ createdAt: row.created_at }) || Date.now();
-            const media = row.image_url || undefined;
+            const rawRowAuthorId = String(row.author_id || row.authorId || '').trim().toUpperCase();
+            const rawAuthorName = String(row.author_name || row.authorName || row.author || row.username || rawRowAuthorId || 'Operator').trim();
+            const rawContent = String(row.content ?? row.raw_content ?? '').trim();
+            const rawHeadline = sanitizeOperatorHeadline(row.author_headline ?? row.headline ?? row.role ?? '');
+            const rawAvatar = row.author_avatar || row.avatar || row.avatar_url || row.avatarUrl || '';
+            const rawTimestamp = row.created_at ?? row.timestamp ?? row.createdAt;
+            const rowCreatedAt = parsePostTimestamp({ createdAt: rawTimestamp }) || Date.now();
+            const media = row.image_url || row.imageUrl || undefined;
 
-            // Normalize first so <!--CHX_META:...--> restores the true original creator ID & author metadata
             const norm = normalizePostWithReshare({
               id: bId,
               author: rawAuthorName,
               authorId: rawRowAuthorId || undefined,
-              badge: row.author_headline === 'CHIXUS Hardware & Grid Operator' ? '' : (row.author_headline || ''),
-              avatar: row.author_avatar || defaultBlankOperatorAvatar,
+              badge: rawHeadline,
+              avatar: isRealCustomAvatar(rawAvatar) ? rawAvatar : defaultBlankOperatorAvatar,
               time: formatRelativeTime({ createdAt: rowCreatedAt }),
               createdAt: rowCreatedAt,
               content: rawContent,
-              verifications: Number(row.likes_count) || 0,
-              verified: false,
+              verifications: Number(row.likes_count ?? row.likesCount ?? 0) || 0,
+              verified: Boolean(row.liked_by_me),
               comments: [],
               postMedia: media
             });
@@ -4382,49 +4560,50 @@ export function App() {
                 ...(Array.isArray(likesMap[sigKey]) ? likesMap[sigKey] : [])
               ].map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))
             );
-            const dbLikesCount = Math.max(Number(row.likes_count) || 0, Number(norm.verifications) || 0);
-            if (dbLikesCount > 0 && combinedNodeLikes.length === 0) {
-              combinedNodeLikes.push((trueAuthorId || 'CHI-7649-NG').trim().toUpperCase());
+            const dbLikesCount = Math.max(Number(row.likes_count ?? row.likesCount ?? 0) || 0, Number(norm.verifications) || 0);
+            if (dbLikesCount > 0 && combinedNodeLikes.length === 0 && trueAuthorId) {
+              combinedNodeLikes.push(trueAuthorId);
             }
-            return {
+            const candidatePost: PostItem = {
               ...norm,
               author: finalIsMine ? (userName || norm.author) : (finalPeerResolved?.name || norm.author),
               authorId: finalIsMine ? (activeId || trueAuthorId) : (trueAuthorId || norm.authorId),
-              badge: finalIsMine ? (userHeadline || '') : (finalPeerResolved?.headline || norm.badge),
+              badge: finalIsMine ? sanitizeOperatorHeadline(userHeadline) : sanitizeOperatorHeadline(finalPeerResolved?.headline || norm.badge),
               avatar: finalIsMine ? avatarUrl : (finalPeerResolved?.avatar || norm.avatar),
               likedByNodeIds: combinedNodeLikes,
               verifications: Math.max(dbLikesCount, combinedNodeLikes.length),
-              verified: Boolean(activeId && combinedNodeLikes.includes(activeId)),
+              verified: Boolean(!isGuestMode && activeId && combinedNodeLikes.includes(activeId)),
               resharedPost:
                 norm.resharedPost && finalIsReshareMine
                   ? {
                       ...norm.resharedPost,
                       author: userName || norm.resharedPost.author,
                       authorId: activeId || reshareAuthorId,
-                      badge: userHeadline || '',
+                      badge: sanitizeOperatorHeadline(userHeadline),
                       avatar: avatarUrl
                     }
                   : norm.resharedPost && finalResharePeerResolved
                   ? {
                       ...norm.resharedPost,
                       author: finalResharePeerResolved.name || norm.resharedPost.author,
-                      badge: finalResharePeerResolved.headline || norm.resharedPost.badge,
+                      badge: sanitizeOperatorHeadline(finalResharePeerResolved.headline || norm.resharedPost.badge),
                       avatar: finalResharePeerResolved.avatar || norm.resharedPost.avatar
                     }
                   : norm.resharedPost
             };
-          })
-          .filter((rPost) => {
-            const sig = getCanonicalPostSignature(rPost);
-            return !deletedKeys.has(String(rPost.id)) && !deletedKeys.has(sig);
-          });
+            const sig = getCanonicalPostSignature(candidatePost);
+            if (!deletedKeys.has(String(candidatePost.id)) && !deletedKeys.has(sig)) {
+              remoteNormalized.push(candidatePost);
+            }
+          } catch {}
+        }
 
         const remoteSignatures = new Set(remoteNormalized.map(getCanonicalPostSignature));
 
-        // Push any local posts that are not yet on the backend (and not deleted), preserving each post's true authorId
+        // Push any local posts (authenticated mode only)
         const localSavedRaw = localStorage.getItem('chixus_feed_posts_v7');
         const localSavedList: PostItem[] = localSavedRaw ? JSON.parse(localSavedRaw) : [];
-        if (isAccountStateAligned && getAuthToken() && Array.isArray(localSavedList) && localSavedList.length > 0) {
+        if (!isGuestMode && isAccountStateAligned && getAuthToken() && Array.isArray(localSavedList) && localSavedList.length > 0) {
           for (const locPost of localSavedList.slice(0, 15)) {
             const normLoc = normalizePostWithReshare(locPost);
             const sig = getCanonicalPostSignature(normLoc);
@@ -4440,7 +4619,7 @@ export function App() {
                     ...normLoc,
                     author: userName || normLoc.author,
                     authorId: postAuthorId,
-                    badge: userHeadline || '',
+                    badge: sanitizeOperatorHeadline(userHeadline),
                     avatar: avatarUrl
                   }
                 : normLoc;
@@ -4470,10 +4649,10 @@ export function App() {
               return !deletedKeys.has(String(p.id)) && !deletedKeys.has(sig);
             })
             .map((p) => {
-              const isMine = isPostOwnedByCurrentUser(p);
+              const isMine = !isGuestMode && isPostOwnedByCurrentUser(p);
               if (isMine) return p;
               const livePeer = resolvePeerLiveAvAndName(p.author, p.authorId, p.avatar);
-              const isReshareMine = p.resharedPost
+              const isReshareMine = !isGuestMode && p.resharedPost
                 ? isAuthorCurrentUser(p.resharedPost.author, p.resharedPost.authorId)
                 : false;
               const liveResharePeer =
@@ -4483,15 +4662,15 @@ export function App() {
               return {
                 ...p,
                 author: livePeer.name || p.author,
-                badge: livePeer.headline || p.badge,
-                avatar: livePeer.avatar || p.avatar,
+                badge: sanitizeOperatorHeadline(livePeer.headline || p.badge),
+                avatar: pickBestAvatar(livePeer.avatar, p.avatar) || p.avatar,
                 resharedPost:
                   p.resharedPost && liveResharePeer
                     ? {
                         ...p.resharedPost,
                         author: liveResharePeer.name || p.resharedPost.author,
-                        badge: liveResharePeer.headline || p.resharedPost.badge,
-                        avatar: liveResharePeer.avatar || p.resharedPost.avatar
+                        badge: sanitizeOperatorHeadline(liveResharePeer.headline || p.resharedPost.badge),
+                        avatar: pickBestAvatar(liveResharePeer.avatar, p.resharedPost.avatar) || p.resharedPost.avatar
                       }
                     : p.resharedPost
               };
@@ -4539,25 +4718,21 @@ export function App() {
                 clientId: rPost.clientId || loc.clientId,
                 author: rPost.author || loc.author,
                 authorId: rPost.authorId || loc.authorId,
-                badge: authorIdChangedOrHealed ? (rPost.badge || '') : (rPost.badge || loc.badge),
+                badge: sanitizeOperatorHeadline(authorIdChangedOrHealed ? (rPost.badge || '') : (rPost.badge || loc.badge)),
                 avatar: authorIdChangedOrHealed
                   ? rPost.avatar
-                  : isRealCustomAvatar(rPost.avatar)
-                  ? rPost.avatar
-                  : loc.avatar,
+                  : pickBestAvatar(rPost.avatar, loc.avatar) || loc.avatar || defaultBlankOperatorAvatar,
                 resharedPost: rPost.resharedPost
                   ? {
                       ...(loc.resharedPost || rPost.resharedPost),
                       author: rPost.resharedPost.author || loc.resharedPost?.author || '',
-                      badge: rPost.resharedPost.badge || loc.resharedPost?.badge || '',
-                      avatar: isRealCustomAvatar(rPost.resharedPost.avatar)
-                        ? rPost.resharedPost.avatar
-                        : loc.resharedPost?.avatar || rPost.resharedPost.avatar
+                      badge: sanitizeOperatorHeadline(rPost.resharedPost.badge || loc.resharedPost?.badge || ''),
+                      avatar: pickBestAvatar(rPost.resharedPost.avatar, loc.resharedPost?.avatar) || rPost.resharedPost.avatar
                     }
                   : loc.resharedPost,
                 likedByNodeIds: combinedLikes,
                 verifications: maxVerif,
-                verified: Boolean(activeId && combinedLikes.includes(activeId)),
+                verified: Boolean(!isGuestMode && activeId && combinedLikes.includes(activeId)),
                 comments: combinedComments
               };
             } else {
@@ -4565,14 +4740,17 @@ export function App() {
               merged.unshift({
                 ...rPost,
                 likedByNodeIds: rLikes,
-                verified: Boolean(activeId && rLikes.includes(activeId)),
+                verified: Boolean(!isGuestMode && activeId && rLikes.includes(activeId)),
                 verifications: Math.max(rLikes.length, Number(rPost.verifications) || 0)
               });
             }
           }
           return merged.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
         });
-      } catch {}
+        setHasLoadedFeed(true);
+      } catch {
+        setHasLoadedFeed(true);
+      }
     };
     syncOperatorAndPosts();
     const pollInterval = setInterval(syncOperatorAndPosts, 3500);
@@ -4592,7 +4770,7 @@ export function App() {
       clearInterval(pollInterval);
       window.removeEventListener('storage', onStorageSync);
     };
-  }, [currentUserProfile?.secretId, generatedSecretID, userName, userLocation, userHeadline, avatarUrl, activeTab]);
+  }, [currentUserProfile?.secretId, generatedSecretID, userName, userLocation, userHeadline, avatarUrl, activeTab, isGuestMode, onboardStage, feedRetryTick]);
 
   // Feed Form State + Auto-Save Draft Persistence (localStorage)
   const activePostDraftOwnerKey = (
@@ -5421,11 +5599,8 @@ export function App() {
             ? item.name
             : prev.name || item.name;
 
-        const bestAvatar = isRealCustomAvatar(item.avatar)
-          ? item.avatar
-          : isRealCustomAvatar(prev.avatar)
-          ? prev.avatar
-          : item.avatar || prev.avatar;
+        const bestAvatar =
+          pickBestAvatar(item.avatar, prev.avatar) || item.avatar || prev.avatar;
 
         result[existingIdx] = {
           ...prev,
@@ -5527,18 +5702,30 @@ export function App() {
   const [liveOnlineOperators, setLiveOnlineOperators] = useState<string[]>([]);
   const [liveOnlineNames, setLiveOnlineNames] = useState<string[]>([]);
 
-  // Robust live presence & online detection helper
+  // Real backend presence helper (never fabricated or hardcoded)
   const isUserTrulyOnline = (
-    peer?: Contact | { id?: string; name?: string; status?: string; isBlocked?: boolean; isSimulatedOnline?: boolean; isSimulatedOffline?: boolean } | null
+    peer?: Contact | { id?: string; name?: string; status?: string; isBlocked?: boolean; isSimulatedOffline?: boolean } | null
   ): boolean => {
     if (!peer) return false;
     if (peer.id === CHIXUS_AI_BOT_ID || peer.name === 'Qorvex' || peer.name === 'Qordex' || peer.name === 'CHIXUS AI') return true;
     if (peer.isBlocked) return false;
-    if (peer.isSimulatedOffline === true || peer.status?.toLowerCase() === 'offline') return false;
-    if (peer.isSimulatedOnline === true) return true;
+    if (peer.isSimulatedOffline === true) return false;
+
+    // Expire stale client presence cache if backend hasn't confirmed within TTL
+    if (
+      lastPresenceSuccessAtRef.current > 0 &&
+      Date.now() - lastPresenceSuccessAtRef.current > presenceTtlMsRef.current + 15000
+    ) {
+      return false;
+    }
 
     const cleanId = (peer.id || '').replace(/^c-/, '').trim().toUpperCase();
     const cleanName = (peer.name || '').trim().toLowerCase();
+
+    const myId = getMyActiveNodeId();
+    if (presenceVisibility === 'stealth_offline' && cleanId && myId && cleanId === myId) {
+      return false;
+    }
 
     const isMatchOp = Boolean(cleanId && liveOnlineOperators.some((op) => op.toUpperCase() === cleanId));
     const isMatchName = Boolean(cleanName && liveOnlineNames.some((n) => n.toLowerCase() === cleanName));
@@ -5548,7 +5735,7 @@ export function App() {
 
   // Live Presence Synchronization with Backend (/api/presence/*)
   useEffect(() => {
-    if (isGuestMode || onboardStage !== 'main_app') return;
+    if (onboardStage !== 'main_app') return;
     let timer: any = null;
     let isCancelled = false;
 
@@ -5574,12 +5761,32 @@ export function App() {
         if (typeof entry === 'string') {
           if (entry.trim()) ids.add(entry.trim().toUpperCase());
         } else if (entry && typeof entry === 'object') {
-          const opId = String(entry.operator_id || entry.operatorId || entry.chixus_id || entry.id || entry.username || '')
-            .trim()
-            .toUpperCase();
-          const opName = String(entry.full_name || entry.fullName || entry.name || '').trim();
-          if (opId) ids.add(opId);
-          if (opName) names.add(opName);
+          const rawStatus = String(entry.status || '').trim().toLowerCase();
+          const rawVis = String(entry.visibility || '').trim().toLowerCase();
+          if (
+            rawStatus === 'offline' ||
+            rawVis === 'stealth_offline' ||
+            entry.online === false ||
+            entry.is_online === false ||
+            entry.authenticated === false
+          ) {
+            continue;
+          }
+          const rawId =
+            entry.operator_id ??
+            entry.operatorId ??
+            entry.chixus_id ??
+            entry.user_id ??
+            entry.userId ??
+            entry.id ??
+            entry.username;
+          const opId =
+            typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim().toUpperCase() : '';
+          const rawName = entry.full_name ?? entry.fullName ?? entry.name;
+          const opName = typeof rawName === 'string' ? rawName.trim() : '';
+          if (!opId && !opName) continue;
+          if (opId && opId !== 'NULL' && opId !== 'UNDEFINED') ids.add(opId);
+          if (opName && opName.toLowerCase() !== 'null' && opName.toLowerCase() !== 'undefined') names.add(opName);
         }
       }
       return { ids: Array.from(ids), names: Array.from(names) };
@@ -5587,53 +5794,125 @@ export function App() {
 
     const syncPresence = async () => {
       try {
-        const myOpId = getMyActiveNodeId() || currentUserProfile?.secretId || '';
-        const myName = userName || 'Operator';
-        if (!myOpId) return;
+        const myOpId = !isGuestMode ? (getMyActiveNodeId() || currentUserProfile?.secretId || '') : '';
+        const myName = !isGuestMode ? (userName || currentUserProfile?.fullName || '') : '';
 
-        const heartbeatRes = await fetch(API_ENDPOINTS.PRESENCE_HEARTBEAT(), {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            operatorId: myOpId,
-            fullName: myName,
-            visibility: presenceVisibility
-          })
-        }).catch(() => null);
+        if (!isGuestMode && getAuthToken() && myOpId) {
+          const heartbeatRes = await fetch(API_ENDPOINTS.PRESENCE_HEARTBEAT(), {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              operatorId: myOpId,
+              operator_id: myOpId,
+              chixus_id: myOpId,
+              fullName: myName,
+              full_name: myName,
+              visibility: presenceVisibility,
+              status: presenceVisibility === 'stealth_offline' ? 'offline' : 'online'
+            })
+          }).catch(() => null);
 
-        if (heartbeatRes && heartbeatRes.ok) {
-          const hbData = await heartbeatRes.json().catch(() => null);
-          if (!isCancelled && hbData) {
-            const parsedHb = extractOnlineLists(hbData);
-            if (parsedHb.ids.length > 0) setLiveOnlineOperators(parsedHb.ids);
-            if (parsedHb.names.length > 0) setLiveOnlineNames(parsedHb.names);
+          if (heartbeatRes && heartbeatRes.ok) {
+            const hbData = await heartbeatRes.json().catch(() => null);
+            if (!isCancelled && hbData) {
+              if (typeof hbData.ttl_seconds === 'number' && hbData.ttl_seconds > 0) {
+                presenceTtlMsRef.current = hbData.ttl_seconds * 1000;
+              }
+              const parsedHb = extractOnlineLists(hbData);
+              const filteredIds =
+                presenceVisibility === 'stealth_offline'
+                  ? parsedHb.ids.filter((id) => id !== myOpId)
+                  : parsedHb.ids;
+              const filteredNames =
+                presenceVisibility === 'stealth_offline' && myName
+                  ? parsedHb.names.filter((n) => n.toLowerCase() !== myName.toLowerCase())
+                  : parsedHb.names;
+              if (Array.isArray(hbData.online_users) || Array.isArray(hbData.onlineOperators)) {
+                lastPresenceSuccessAtRef.current = Date.now();
+                presenceConsecutiveFailuresRef.current = 0;
+                setLiveOnlineOperators(filteredIds);
+                setLiveOnlineNames(filteredNames);
+              }
+            }
           }
         }
 
         const onlineRes = await fetch(API_ENDPOINTS.PRESENCE_ONLINE_USERS(), {
-          credentials: 'include',
-          headers: getAuthHeaders()
+          credentials: isGuestMode ? 'omit' : 'include',
+          headers: isGuestMode ? { Accept: 'application/json' } : getAuthHeaders(),
+          cache: 'no-store'
         }).catch(() => null);
+
         if (onlineRes && onlineRes.ok) {
           const oData = await onlineRes.json().catch(() => null);
           if (!isCancelled && oData) {
-            const parsedOnline = extractOnlineLists(oData);
-            setLiveOnlineOperators(parsedOnline.ids);
-            if (parsedOnline.names.length > 0 || Array.isArray(oData.online_users) || Array.isArray(oData.users)) {
-              setLiveOnlineNames(parsedOnline.names);
+            lastPresenceSuccessAtRef.current = Date.now();
+            presenceConsecutiveFailuresRef.current = 0;
+            if (typeof oData.ttl_seconds === 'number' && oData.ttl_seconds > 0) {
+              presenceTtlMsRef.current = oData.ttl_seconds * 1000;
             }
+            const parsedOnline = extractOnlineLists(oData);
+            const filteredIds =
+              presenceVisibility === 'stealth_offline' && myOpId
+                ? parsedOnline.ids.filter((id) => id !== myOpId)
+                : parsedOnline.ids;
+            const filteredNames =
+              presenceVisibility === 'stealth_offline' && myName
+                ? parsedOnline.names.filter((n) => n.toLowerCase() !== myName.toLowerCase())
+                : parsedOnline.names;
+            setLiveOnlineOperators(filteredIds);
+            setLiveOnlineNames(filteredNames);
+          }
+        } else {
+          presenceConsecutiveFailuresRef.current += 1;
+          if (!isCancelled && presenceConsecutiveFailuresRef.current >= 2) {
+            setLiveOnlineOperators([]);
+            setLiveOnlineNames([]);
           }
         }
+      } catch {
+        presenceConsecutiveFailuresRef.current += 1;
+        if (!isCancelled && presenceConsecutiveFailuresRef.current >= 2) {
+          setLiveOnlineOperators([]);
+          setLiveOnlineNames([]);
+        }
+      }
+    };
+
+    const handleDisconnectBeacon = () => {
+      if (isGuestMode || !getAuthToken()) return;
+      const myOpId = (getMyActiveNodeId() || currentUserProfile?.secretId || '').trim().toUpperCase();
+      if (!myOpId) return;
+      try {
+        fetch(API_ENDPOINTS.PRESENCE_HEARTBEAT(), {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            operatorId: myOpId,
+            operator_id: myOpId,
+            chixus_id: myOpId,
+            fullName: userName || '',
+            full_name: userName || '',
+            visibility: 'stealth_offline',
+            status: 'offline'
+          })
+        }).catch(() => {});
       } catch {}
     };
 
     syncPresence();
-    timer = setInterval(syncPresence, 10000);
+    timer = setInterval(syncPresence, 15000);
+    window.addEventListener('pagehide', handleDisconnectBeacon);
+    window.addEventListener('beforeunload', handleDisconnectBeacon);
 
     return () => {
       isCancelled = true;
       if (timer) clearInterval(timer);
+      window.removeEventListener('pagehide', handleDisconnectBeacon);
+      window.removeEventListener('beforeunload', handleDisconnectBeacon);
     };
   }, [onboardStage, isGuestMode, userName, currentUserProfile?.secretId, presenceVisibility]);
 
@@ -6033,17 +6312,39 @@ export function App() {
     // Also query REST backend for authoritative profile data when authenticated
     let sqlRow: any = null;
     try {
-      const endpoint = getAuthToken() ? API_ENDPOINTS.ACCOUNT_ME() : API_ENDPOINTS.USER_PROFILE(cleanId);
-      const res = await fetch(endpoint, {
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
-      const data = res.ok ? await res.json().catch(() => null) : null;
-      const candidate = data?.user || data?.profile || data?.account || data;
-      if (candidate && typeof candidate === 'object' && candidate.status !== 'error' && !candidate.detail) {
+      const [acctRes, profRes] = await Promise.allSettled([
+        getAuthToken()
+          ? fetch(API_ENDPOINTS.ACCOUNT_ME(), { credentials: 'include', headers: getAuthHeaders() })
+          : Promise.resolve(null),
+        fetch(API_ENDPOINTS.USER_PROFILE(cleanId), { credentials: 'include', headers: getAuthHeaders() })
+      ]);
+      const acctData =
+        acctRes.status === 'fulfilled' && acctRes.value && acctRes.value.ok
+          ? await acctRes.value.json().catch(() => null)
+          : null;
+      const profData =
+        profRes.status === 'fulfilled' && profRes.value && profRes.value.ok
+          ? await profRes.value.json().catch(() => null)
+          : null;
+      const candA = acctData?.user || acctData?.account || acctData;
+      const candP = profData?.profile || profData?.user || profData;
+      const candidate =
+        candP && typeof candP === 'object' && candP.status !== 'error' && !candP.detail
+          ? { ...(candA && typeof candA === 'object' ? candA : {}), ...candP }
+          : candA && typeof candA === 'object' && candA.status !== 'error' && !candA.detail
+          ? candA
+          : null;
+      if (candidate) {
         sqlRow = {
           ...candidate,
-          avatar: candidate.avatar || candidate.avatar_url || candidate.avatarUrl || '',
+          avatar: pickBestAvatar(
+            candP?.avatarUrl,
+            candP?.avatar_url,
+            candP?.avatar,
+            candA?.avatar_url,
+            candA?.avatarUrl,
+            candA?.avatar
+          ),
           cover: candidate.cover || candidate.cover_url || candidate.coverUrl || '',
           full_name: candidate.full_name || candidate.fullname || candidate.name || ''
         };
@@ -6054,23 +6355,15 @@ export function App() {
     const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${cleanId}`).catch(() => null);
     const legAv = isChinazaNode ? await localforage.getItem<string>('chixus_idb_avatar_v1').catch(() => null) : null;
 
-    let restoredAvatar = '';
-    for (const candidate of [
-      idbLiveDir[cleanId]?.avatar,
-      idbAv,
-      vault?.avatarUrl,
-      profileData?.avatarUrl,
-      sqlRow?.avatar,
-      legAv
-    ]) {
-      if (isRealCustomAvatar(candidate)) {
-        restoredAvatar = candidate;
-        break;
-      }
-    }
-    if (!restoredAvatar) {
-      restoredAvatar = isChinazaNode ? chinazaAvatar : defaultBlankOperatorAvatar;
-    }
+    const restoredAvatar =
+      pickBestAvatar(
+        idbLiveDir[cleanId]?.avatar,
+        idbAv,
+        sqlRow?.avatar,
+        vault?.avatarUrl,
+        profileData?.avatarUrl,
+        legAv
+      ) || defaultBlankOperatorAvatar;
 
     let restoredCover: string =
       (await localforage.getItem<string>(`chixus_idb_cover_v2_${cleanId}`).catch(() => null)) || '';
@@ -6083,9 +6376,10 @@ export function App() {
     }
 
     const restoredName = sqlRow?.full_name || vault?.fullName || profileData?.fullName || cleanId;
-    const rawHead = sqlRow?.headline || vault?.headline || profileData?.headline || '';
-    const restoredHeadline = rawHead === 'CHIXUS Hardware & Grid Operator' ? '' : rawHead;
-    const restoredLocation = sqlRow?.location || vault?.location || profileData?.location || 'Sector Relay // Nigeria';
+    const restoredHeadline = sanitizeOperatorHeadline(
+      sqlRow?.headline || vault?.headline || profileData?.headline || ''
+    );
+    const restoredLocation = sqlRow?.location || vault?.location || profileData?.location || '';
     const restoredSummary = sqlRow?.summary || vault?.summary || profileData?.summary || '';
 
     let sqlExps: ExperienceItem[] = [];
@@ -6326,11 +6620,17 @@ export function App() {
     inspectionsConducted: number;
     faultsIsolated: number;
     aiScanAccuracy: string;
+    email?: string;
+    phoneNumber?: string;
+    isPublic: boolean;
+    showContactInfo: boolean;
+    showInspectionCounts: boolean;
+    isIdPublic: boolean;
+    isVerified?: boolean;
   } | null> => {
     const cleanTargetId = (targetOperatorId || '').trim().toUpperCase();
     const cleanTargetName = (targetName || '').trim().toLowerCase();
 
-    // Determine if this operator is strictly Chinaza Joseph's legacy node (never hijack a distinct node ID)
     const isChinazaTarget =
       cleanTargetId === 'CHI-7649-NG' ||
       cleanTargetId === 'CHI-4591-NG' ||
@@ -6353,41 +6653,71 @@ export function App() {
       }
     } catch {}
 
-    // Query Backend REST user profile / search endpoint with a fast 1200ms timeout
+    // Query Backend public profile & search endpoints with generous timeout for cold starts
     let sqlRow: any = null;
-    try {
-      const lookupKey = cleanTargetId || targetName?.trim() || '';
-      if (lookupKey) {
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? window.setTimeout(() => controller.abort(), 1200) : null;
-        const res = await fetch(
-          cleanTargetId ? API_ENDPOINTS.USER_PROFILE(cleanTargetId) : API_ENDPOINTS.USER_SEARCH(lookupKey),
-          {
-            credentials: 'include',
-            headers: getAuthHeaders(),
+    const lookupKey = cleanTargetId || targetName?.trim() || '';
+    if (lookupKey) {
+      const fetchJsonSafe = async (url: string) => {
+        try {
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timeoutId = controller ? window.setTimeout(() => controller.abort(), 6000) : null;
+          const res = await fetch(url, {
+            credentials: isGuestMode ? 'omit' : 'include',
+            headers: isGuestMode ? { Accept: 'application/json' } : getAuthHeaders(),
             ...(controller ? { signal: controller.signal } : {})
-          }
-        );
-        if (timeoutId !== null) window.clearTimeout(timeoutId);
-        const data = res.ok ? await res.json().catch(() => null) : null;
-        const candidate = data?.user || data?.profile || data?.data?.[0] || data;
-        if (candidate && typeof candidate === 'object' && candidate.status !== 'error' && !candidate.detail) {
-          const rId = String(candidate.chixus_id || candidate.operator_id || candidate.operator_key || candidate.id || candidate.username || '')
-            .trim()
-            .toUpperCase();
-          const rName = String(candidate.full_name || candidate.name || '').trim().toLowerCase();
-          if ((cleanTargetId && rId === cleanTargetId) || (!cleanTargetId && cleanTargetName && rName === cleanTargetName)) {
-            sqlRow = {
-              ...candidate,
-              id: rId || candidate.id,
-              full_name: candidate.full_name || candidate.name || '',
-              avatar: candidate.avatar || candidate.avatar_url || candidate.avatarUrl || '',
-              cover: candidate.cover || candidate.cover_url || candidate.coverUrl || ''
-            };
-          }
+          });
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+          return res.ok ? await res.json().catch(() => null) : null;
+        } catch {
+          return null;
         }
+      };
+
+      const acceptCandidate = (candidate: any) => {
+        if (!candidate || typeof candidate !== 'object' || candidate.status === 'error' || candidate.detail) {
+          return null;
+        }
+        const rId = String(
+          candidate.chixusId ||
+            candidate.chixus_id ||
+            candidate.operator_id ||
+            candidate.operator_key ||
+            candidate.userId ||
+            candidate.id ||
+            candidate.username ||
+            ''
+        )
+          .trim()
+          .toUpperCase();
+        const rName = String(candidate.full_name || candidate.fullName || candidate.name || '').trim().toLowerCase();
+        if (
+          (cleanTargetId && rId === cleanTargetId) ||
+          (!cleanTargetId && cleanTargetName && rName === cleanTargetName) ||
+          (!cleanTargetId && cleanTargetName && rName.includes(cleanTargetName))
+        ) {
+          return {
+            ...candidate,
+            id: rId || candidate.id,
+            full_name: candidate.full_name || candidate.fullName || candidate.name || '',
+            avatar: candidate.avatarUrl || candidate.avatar_url || candidate.avatar || '',
+            cover: candidate.coverUrl || candidate.cover_url || candidate.cover || ''
+          };
+        }
+        return null;
+      };
+
+      if (cleanTargetId) {
+        const pData = await fetchJsonSafe(API_ENDPOINTS.USER_PROFILE(cleanTargetId));
+        sqlRow = acceptCandidate(pData?.profile || pData?.user || pData);
       }
-    } catch {}
+      if (!sqlRow) {
+        const sData = await fetchJsonSafe(API_ENDPOINTS.USER_SEARCH(lookupKey));
+        sqlRow =
+          acceptCandidate(sData?.user || sData?.profile) ||
+          (Array.isArray(sData?.users) ? sData.users.map(acceptCandidate).find(Boolean) : null) ||
+          (Array.isArray(sData?.data) ? sData.data.map(acceptCandidate).find(Boolean) : null);
+      }
+    }
 
     const idbLiveDir = (await localforage.getItem<Record<string, any>>('chixus_idb_live_operator_avatars_v3').catch(() => null)) || {};
     const liveDirEntry = cleanTargetId
@@ -6396,8 +6726,8 @@ export function App() {
 
     const resolvedId =
       cleanTargetId ||
-      String(liveDirEntry?.id || '').trim().toUpperCase() ||
       String(sqlRow?.id || '').trim().toUpperCase() ||
+      String(liveDirEntry?.id || '').trim().toUpperCase() ||
       String(matchedReg?.secretId || matchedReg?.frontendId || matchedReg?.backendId || '').trim().toUpperCase() ||
       (isChinazaTarget ? 'CHI-7649-NG' : '');
 
@@ -6414,161 +6744,126 @@ export function App() {
         } catch {}
       }
     }
-    if (!vault && isChinazaTarget) {
-      for (const cid of ['CHI-7649-NG', 'CHI-4591-NG']) {
-        try {
-          const vRaw = localStorage.getItem(`chixus_account_vault_v2_${cid}`);
-          if (vRaw) {
-            vault = JSON.parse(vRaw);
-            break;
-          }
-        } catch {}
-      }
-    }
 
-    // Resolve operator's real uploaded avatar from live directory, per-account IndexedDB, Vault, or SQLite
-    let bestAvatar = '';
-    if (isRealCustomAvatar(liveDirEntry?.avatar)) {
-      bestAvatar = liveDirEntry.avatar;
-    }
-    if (!bestAvatar && resolvedId && isRealCustomAvatar(idbLiveDir[resolvedId]?.avatar)) {
-      bestAvatar = idbLiveDir[resolvedId].avatar;
-    }
-    if (!bestAvatar && resolvedId) {
-      const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${resolvedId}`).catch(() => null);
-      if (isRealCustomAvatar(idbAv)) bestAvatar = idbAv;
-    }
-    if (!bestAvatar && isChinazaTarget) {
-      for (const cid of ['CHI-7649-NG', 'CHI-4591-NG']) {
-        const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${cid}`).catch(() => null);
-        if (isRealCustomAvatar(idbAv)) {
-          bestAvatar = idbAv;
-          break;
-        }
-      }
-      if (!bestAvatar) {
-        const legAv = await localforage.getItem<string>('chixus_idb_avatar_v1').catch(() => null);
-        if (isRealCustomAvatar(legAv)) {
-          bestAvatar = legAv;
-        }
-      }
-    }
+    const idbAv = resolvedId
+      ? await localforage.getItem<string>(`chixus_idb_avatar_v2_${resolvedId}`).catch(() => null)
+      : null;
 
-    // Check vault, matchedReg, SQLite row, and published posts for a real custom avatar
-    if (!bestAvatar) {
-      const postAv = posts.find((p) => {
-        const pId = (p.authorId || '').trim().toUpperCase();
-        if (resolvedId) {
-          return pId === resolvedId && isRealCustomAvatar(p.avatar);
-        }
-        if (cleanTargetName && (p.author || '').trim().toLowerCase() === cleanTargetName && isRealCustomAvatar(p.avatar)) return true;
-        return false;
-      })?.avatar;
+    const postAv = posts.find((p) => {
+      const pId = (p.authorId || '').trim().toUpperCase();
+      if (resolvedId) {
+        return pId === resolvedId && isRealCustomAvatar(p.avatar);
+      }
+      if (cleanTargetName && (p.author || '').trim().toLowerCase() === cleanTargetName && isRealCustomAvatar(p.avatar)) return true;
+      return false;
+    })?.avatar;
 
-      const candidates = [
+    const bestAvatar =
+      pickBestAvatar(
+        liveDirEntry?.avatar,
+        resolvedId ? idbLiveDir[resolvedId]?.avatar : '',
+        idbAv,
+        sqlRow?.avatar,
         vault?.avatarUrl,
         matchedReg?.avatarUrl,
-        sqlRow?.avatar,
         postAv,
         peerProfiles[targetName || '']?.avatar
-      ];
-      for (const c of candidates) {
-        if (isRealCustomAvatar(c)) {
-          bestAvatar = c;
-          break;
-        }
-      }
-    }
-    if (!bestAvatar) {
-      bestAvatar = isChinazaTarget ? chinazaAvatar : defaultBlankOperatorAvatar;
-    }
+      ) || defaultBlankOperatorAvatar;
 
     let bestCover = '';
     if (resolvedId) {
       const idbCov = await localforage.getItem<string>(`chixus_idb_cover_v2_${resolvedId}`).catch(() => null);
       if (idbCov && idbCov !== metallicBanner) bestCover = idbCov;
     }
-    if (!bestCover && isChinazaTarget) {
-      const legCov = await localforage.getItem<string>('chixus_idb_cover_v1').catch(() => null);
-      if (legCov && legCov !== metallicBanner) bestCover = legCov;
-    }
     if (!bestCover) {
       bestCover = sqlRow?.cover || vault?.coverUrl || matchedReg?.coverUrl || metallicBanner;
     }
 
-    if (!vault && !matchedReg && !sqlRow && !isChinazaTarget) {
+    if (!vault && !matchedReg && !sqlRow && !liveDirEntry && !isChinazaTarget) {
       return null;
     }
 
     const finalId = (sqlRow?.id || resolvedId || cleanTargetId || '').toUpperCase();
     const finalName =
-      vault?.fullName ||
-      liveDirEntry?.name ||
       sqlRow?.full_name ||
       sqlRow?.name ||
+      vault?.fullName ||
+      liveDirEntry?.name ||
       matchedReg?.fullName ||
-      (isChinazaTarget ? 'Chinaza Joseph' : targetName || finalId);
+      targetName ||
+      finalId;
     const rawHead =
-      vault?.headline ||
-      liveDirEntry?.headline ||
-      sqlRow?.headline ||
-      matchedReg?.headline ||
-      (isChinazaTarget ? 'Founder & Lead Systems Architect at CHIXUS' : '');
-    const finalHeadline = rawHead === 'CHIXUS Hardware & Grid Operator' ? '' : rawHead;
+      sqlRow?.headline ??
+      vault?.headline ??
+      liveDirEntry?.headline ??
+      matchedReg?.headline ??
+      '';
+    const finalHeadline = sanitizeOperatorHeadline(rawHead);
     const finalLocation =
+      sqlRow?.location ||
       vault?.location ||
       liveDirEntry?.location ||
-      sqlRow?.location ||
       matchedReg?.location ||
-      (isChinazaTarget ? 'Benin City, Nigeria' : 'Sector Relay // Nigeria');
+      '';
     const finalSummary =
+      sqlRow?.summary ||
       vault?.summary ||
       liveDirEntry?.summary ||
-      sqlRow?.summary ||
       matchedReg?.summary ||
       '';
 
     let parsedSqlExperiences: ExperienceItem[] = [];
     try {
       if (sqlRow?.experiences) {
-        const p = JSON.parse(sqlRow.experiences);
+        const p = typeof sqlRow.experiences === 'string' ? JSON.parse(sqlRow.experiences) : sqlRow.experiences;
         if (Array.isArray(p)) parsedSqlExperiences = p;
       }
     } catch {}
 
     const finalExperiences: ExperienceItem[] =
-      Array.isArray(vault?.experiences) && vault.experiences.length > 0
+      parsedSqlExperiences.length > 0
+        ? parsedSqlExperiences
+        : Array.isArray(vault?.experiences) && vault.experiences.length > 0
         ? vault.experiences
         : Array.isArray(liveDirEntry?.experiences) && liveDirEntry.experiences.length > 0
         ? liveDirEntry.experiences
-        : parsedSqlExperiences.length > 0
-        ? parsedSqlExperiences
         : Array.isArray(matchedReg?.experiences)
         ? matchedReg.experiences
         : [];
 
+    const sqlMetrics = sqlRow?.metrics && typeof sqlRow.metrics === 'object' ? sqlRow.metrics : {};
     const finalInspections =
       Number(
-        vault?.inspectionsConducted ??
-          liveDirEntry?.inspectionsConducted ??
+        sqlMetrics?.totalInspections ??
           sqlRow?.inspections ??
+          vault?.inspectionsConducted ??
+          liveDirEntry?.inspectionsConducted ??
           matchedReg?.inspectionsConducted ??
-          (isChinazaTarget ? 128 : 0)
+          0
       ) || 0;
     const finalFaults =
       Number(
-        vault?.faultsIsolated ??
-          liveDirEntry?.faultsIsolated ??
+        sqlMetrics?.faultsIsolated ??
           sqlRow?.faults ??
+          vault?.faultsIsolated ??
+          liveDirEntry?.faultsIsolated ??
           matchedReg?.faultsIsolated ??
-          (isChinazaTarget ? 94 : 0)
+          0
       ) || 0;
-    const finalAccuracy =
-      vault?.aiScanAccuracy ||
-      liveDirEntry?.aiScanAccuracy ||
-      sqlRow?.accuracy ||
-      matchedReg?.aiScanAccuracy ||
-      (isChinazaTarget ? '99.8%' : '0.0%');
+    const finalAccuracy = String(
+      sqlMetrics?.aiScanAccuracy ||
+        sqlRow?.accuracy ||
+        vault?.aiScanAccuracy ||
+        liveDirEntry?.aiScanAccuracy ||
+        matchedReg?.aiScanAccuracy ||
+        '0.0%'
+    );
+
+    const isPublic = sqlRow?.isPublic !== false && sqlRow?.is_public !== false;
+    const showContactInfo = Boolean(sqlRow?.showContactInfo ?? sqlRow?.show_contact_info ?? false);
+    const showInspectionCounts =
+      sqlRow?.showInspectionCounts !== false && sqlRow?.show_inspection_counts !== false;
+    const isIdPublic = sqlRow?.isIdPublic !== false && sqlRow?.is_id_public !== false;
 
     return {
       id: finalId,
@@ -6581,12 +6876,24 @@ export function App() {
       experiences: finalExperiences,
       inspectionsConducted: finalInspections,
       faultsIsolated: finalFaults,
-      aiScanAccuracy: finalAccuracy
+      aiScanAccuracy: finalAccuracy,
+      email: typeof sqlRow?.email === 'string' ? sqlRow.email : undefined,
+      phoneNumber:
+        typeof (sqlRow?.phoneNumber || sqlRow?.phone_number || sqlRow?.phone) === 'string'
+          ? (sqlRow.phoneNumber || sqlRow.phone_number || sqlRow.phone)
+          : undefined,
+      isPublic,
+      showContactInfo,
+      showInspectionCounts,
+      isIdPublic,
+      isVerified: Boolean(sqlRow?.isVerified)
     };
   };
 
   // Global Handler to Open Interactive Profile Popup Modal
   const handleOpenUserNode = (user: {
+    id?: string;
+    operatorId?: string;
     name: string;
     badge?: string;
     avatar?: string;
@@ -6601,19 +6908,26 @@ export function App() {
   }) => {
     sound.playClick();
 
-    if (isAuthorCurrentUser(user.name)) {
+    if (isAuthorCurrentUser(user.name, user.operatorId || user.id)) {
       const node: UserNode = {
         id: 'active-current-user',
+        operatorId: getMyActiveNodeId() || currentUserProfile?.secretId || '',
         name: userName,
-        badge: userHeadline || '',
+        badge: sanitizeOperatorHeadline(userHeadline),
         avatar: avatarUrl,
         inspectionsConducted: formatNumber(userInspectionsConducted),
         faultsIsolated: formatNumber(userFaultsIsolated),
         aiScanAccuracy: userAiScanAccuracy,
         location: userLocation,
-        headline: userHeadline || '',
+        headline: sanitizeOperatorHeadline(userHeadline),
         summary: executiveSummary || '',
         cover: coverUrl,
+        email: currentUserProfile?.email || regEmail || '',
+        phoneNumber: currentUserProfile?.phoneNumber || regPhoneNumber || '',
+        isPublic: true,
+        showContactInfo: true,
+        showInspectionCounts: true,
+        isIdPublic: userPreferences.isIdPublic,
         company: '',
         isConnected: true
       };
@@ -6625,6 +6939,7 @@ export function App() {
     if (user.name === 'Qorvex' || user.name === 'Qordex' || user.name === 'CHIXUS AI' || user.name === CHIXUS_AI_BOT_ID) {
       const botNode: UserNode = {
         id: CHIXUS_AI_BOT_ID,
+        operatorId: CHIXUS_AI_BOT_ID,
         name: 'Qorvex',
         avatar: CHIXUS_AI_BOT_AVATAR,
         inspectionsConducted: '∞',
@@ -6635,6 +6950,10 @@ export function App() {
         summary: 'Your 24/7 intelligent assistant designed to give you clear, instant, and practical answers on any topic. Ask me anything—from everyday questions, science, math, coding, and business strategy to live PCB & hardware fault analysis, step-by-step repair guidance, image inspection, and spoken explanations of any Feed post. Tap Message anytime for immediate support.',
         cover: QORVEX_COVER_IMAGE,
         company: '',
+        isPublic: true,
+        showContactInfo: false,
+        showInspectionCounts: true,
+        isIdPublic: true,
         isConnected: true
       };
       setSelectedUserNode(botNode);
@@ -6643,18 +6962,27 @@ export function App() {
     }
 
     const peer = peerProfiles[user.name];
+    const cleanHead = sanitizeOperatorHeadline(user.headline || user.badge || peer?.headline || peer?.badge || '');
+    const bestAv = pickBestAvatar(user.avatar, peer?.avatar) || defaultBlankOperatorAvatar;
     const node: UserNode = {
-      id: peer?.id || `user-${Date.now()}`,
+      id: peer?.id || user.id || `user-${Date.now()}`,
+      operatorId: user.operatorId || (peer as any)?.verifiedId || (peer as any)?.operator_id || '',
       name: user.name,
-      badge: user.badge || peer?.badge || peer?.headline || '',
-      avatar: user.avatar || peer?.avatar || defaultBlankOperatorAvatar,
-      inspectionsConducted: user.inspectionsConducted || (peer ? formatNumber(peer.inspectionsConducted) : '0'),
-      faultsIsolated: user.faultsIsolated || (peer ? formatNumber(peer.faultsIsolated) : '0'),
+      badge: cleanHead,
+      avatar: bestAv,
+      inspectionsConducted: user.inspectionsConducted ?? (peer ? formatNumber(peer.inspectionsConducted) : '0'),
+      faultsIsolated: user.faultsIsolated ?? (peer ? formatNumber(peer.faultsIsolated) : '0'),
       aiScanAccuracy: user.aiScanAccuracy || peer?.aiScanAccuracy || '0.0%',
-      location: user.location || peer?.location || 'Sector Relay // Nigeria',
-      headline: user.headline || peer?.headline || '',
+      location: user.location || peer?.location || '',
+      headline: cleanHead,
       summary: user.summary || peer?.summary || '',
       cover: user.cover || peer?.cover || metallicBanner,
+      email: (peer as any)?.email,
+      phoneNumber: (peer as any)?.phoneNumber,
+      isPublic: (peer as any)?.isPublic !== false,
+      showContactInfo: Boolean((peer as any)?.showContactInfo),
+      showInspectionCounts: (peer as any)?.showInspectionCounts !== false,
+      isIdPublic: (peer as any)?.isIdPublic !== false,
       company: '',
       isConnected: peer?.isConnected ?? false
     };
@@ -6663,8 +6991,9 @@ export function App() {
     setIsProfileModalOpen(true);
   };
 
-  // Handler to open interactive profile for ANY person instantly using cached data with background refresh
+  // Handler to open interactive profile for ANY person (publicly viewable without requiring connection/login, subject to user's privacy settings)
   const openPeerProfile = async (authorName: string, targetOperatorId?: string, initialTab: 'dossier' | 'message' = 'dossier') => {
+    if (initialTab === 'message' && !requireAuthForAction('messages', 'message_peer')) return;
     sound.playClick();
     const reqSeq = ++peerProfileRequestSeqRef.current;
     setPeerDossierActiveTab(initialTab);
@@ -6675,7 +7004,6 @@ export function App() {
     const cleanAuthorName = (authorName || '').trim();
     const lowerAuth = cleanAuthorName.toLowerCase();
 
-    // If cleanTargetId was not passed, infer carefully from matching records
     if (!cleanTargetId && cleanAuthorName) {
       if (/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(cleanAuthorName)) {
         cleanTargetId = cleanAuthorName.toUpperCase();
@@ -6717,32 +7045,35 @@ export function App() {
           }
         } catch {}
       }
-      if (!cleanTargetId && (lowerAuth === 'chinaza joseph' || lowerAuth === 'chinaza success joseph')) {
-        cleanTargetId = 'CHI-7649-NG';
-      }
     }
 
-    // Strictly verify whether the requested dossier belongs to the currently logged-in account
-    const isCurrentActiveAccount = cleanTargetId
+    const isCurrentActiveAccount = !isGuestMode && (cleanTargetId
       ? Boolean(myActiveId && cleanTargetId === myActiveId)
-      : isAuthorCurrentUser(cleanAuthorName, cleanTargetId);
+      : isAuthorCurrentUser(cleanAuthorName, cleanTargetId));
 
     if (isCurrentActiveAccount) {
       setIsPeerProfileLoading(false);
+      const cleanOwnHead = sanitizeOperatorHeadline(userHeadline);
       setSelectedPeerProfile({
         name: userName,
-        badge: userHeadline || '',
+        badge: cleanOwnHead,
         avatar: avatarUrl || defaultBlankOperatorAvatar,
         inspectionsConducted: formatNumber(Math.max(userInspectionsConducted, scanLogs.length)),
         faultsIsolated: formatNumber(userFaultsIsolated),
         aiScanAccuracy: userAiScanAccuracy,
         location: userLocation,
-        headline: userHeadline || '',
+        headline: cleanOwnHead,
         summary: executiveSummary || '',
         cover: coverUrl || metallicBanner,
         company: '',
         experiences: experiences || [],
-        operator_id: myActiveId
+        operator_id: myActiveId,
+        email: currentUserProfile?.email || regEmail || '',
+        phoneNumber: currentUserProfile?.phoneNumber || regPhoneNumber || '',
+        isPublic: true,
+        showContactInfo: true,
+        showInspectionCounts: true,
+        isIdPublic: userPreferences.isIdPublic
       });
       return;
     }
@@ -6768,7 +7099,11 @@ export function App() {
             description: 'Real-time optical PCB inspection, file & document analysis, voice note interpretation, and multi-dialect engineering education.'
           }
         ],
-        operator_id: 'CHI-AI01-BOT'
+        operator_id: 'CHI-AI01-BOT',
+        isPublic: true,
+        showContactInfo: false,
+        showInspectionCounts: true,
+        isIdPublic: true
       });
       return;
     }
@@ -6785,43 +7120,56 @@ export function App() {
         (cleanTargetId && (r.username || '').toUpperCase() === cleanTargetId) ||
         (!cleanTargetId && r.name.toLowerCase() === lowerAuth)
     );
+    const matchedFromPost = posts.find(
+      (p) =>
+        (cleanTargetId && (p.authorId || '').trim().toUpperCase() === cleanTargetId) ||
+        (!cleanTargetId && (p.author || '').trim().toLowerCase() === lowerAuth)
+    );
 
-    const hasInstantPreview = Boolean(peer || matchedFromSearch || matchedFromReq || cleanAuthorName);
+    const hasInstantPreview = Boolean(peer || matchedFromSearch || matchedFromReq || matchedFromPost || cleanAuthorName);
     setIsPeerProfileLoading(!hasInstantPreview);
 
     const initialTargetId =
-      cleanTargetId || matchedFromSearch?.operator_id || matchedFromReq?.username || (peer as any)?.verifiedId || '';
+      cleanTargetId || matchedFromSearch?.operator_id || matchedFromReq?.username || matchedFromPost?.authorId || (peer as any)?.verifiedId || '';
 
-    const isTargetChinaza =
-      initialTargetId === 'CHI-7649-NG' ||
-      initialTargetId === 'CHI-4591-NG' ||
-      (!initialTargetId && (lowerAuth === 'chinaza joseph' || lowerAuth === 'chinaza success joseph'));
+    const initialAv =
+      pickBestAvatar(
+        matchedFromSearch?.avatar_url || matchedFromSearch?.avatar,
+        matchedFromReq?.avatar,
+        peer?.avatar,
+        matchedFromPost?.avatar
+      ) || defaultBlankOperatorAvatar;
 
-    const initialAv = isRealCustomAvatar(matchedFromSearch?.avatar)
-      ? matchedFromSearch!.avatar
-      : isRealCustomAvatar(matchedFromReq?.avatar)
-      ? matchedFromReq!.avatar
-      : isRealCustomAvatar(peer?.avatar)
-      ? peer!.avatar
-      : isTargetChinaza
-      ? chinazaAvatar
-      : defaultBlankOperatorAvatar;
+    const initialHeadline = sanitizeOperatorHeadline(
+      matchedFromSearch?.headline || matchedFromReq?.role || peer?.headline || peer?.badge || matchedFromPost?.badge || ''
+    );
 
-    // Set initial preview immediately while resolving full stored/backend details in background
     const initialProfileData = {
       name: matchedFromSearch?.name || matchedFromReq?.name || cleanAuthorName || initialTargetId,
-      badge: peer?.badge || peer?.headline || matchedFromSearch?.headline || matchedFromReq?.role || '',
+      badge: initialHeadline,
       avatar: initialAv,
-      inspectionsConducted: peer ? formatNumber(peer.inspectionsConducted) : '0',
-      faultsIsolated: peer ? formatNumber(peer.faultsIsolated) : '0',
-      aiScanAccuracy: peer?.aiScanAccuracy || '0.0%',
-      location: matchedFromSearch?.location || matchedFromReq?.location || peer?.location || 'Sector Relay // Nigeria',
-      headline: matchedFromSearch?.headline || matchedFromReq?.role || peer?.headline || '',
+      inspectionsConducted: peer
+        ? formatNumber(peer.inspectionsConducted || 0)
+        : matchedFromSearch?.inspections !== undefined
+        ? formatNumber(matchedFromSearch.inspections)
+        : '0',
+      faultsIsolated: peer
+        ? formatNumber(peer.faultsIsolated || 0)
+        : matchedFromSearch?.faults !== undefined
+        ? formatNumber(matchedFromSearch.faults)
+        : '0',
+      aiScanAccuracy: peer?.aiScanAccuracy || (matchedFromSearch?.accuracy ? `${matchedFromSearch.accuracy}` : '0.0%'),
+      location: matchedFromSearch?.location || matchedFromReq?.location || peer?.location || '',
+      headline: initialHeadline,
       summary: peer?.summary || '',
       cover: peer?.cover || metallicBanner,
       company: '',
       experiences: peer?.experiences || [],
-      operator_id: initialTargetId
+      operator_id: initialTargetId,
+      isPublic: (peer as any)?.isPublic !== false,
+      showContactInfo: Boolean((peer as any)?.showContactInfo),
+      showInspectionCounts: (peer as any)?.showInspectionCounts !== false,
+      isIdPublic: (peer as any)?.isIdPublic !== false
     };
     setSelectedPeerProfile(initialProfileData);
 
@@ -6845,25 +7193,33 @@ export function App() {
           resolved.name.trim().toLowerCase() === lowerAuth;
 
         if (isCompatibleId && isCompatibleName) {
-          const resolvedAv = isRealCustomAvatar(resolved.avatar) ? resolved.avatar : initialAv;
+          const resolvedAv = pickBestAvatar(resolved.avatar, initialAv) || defaultBlankOperatorAvatar;
           const resolvedExperiences =
             Array.isArray(resolved.experiences) && resolved.experiences.length > 0
               ? resolved.experiences
               : peer?.experiences || [];
+          const cleanResolvedHeadline = sanitizeOperatorHeadline(resolved.headline || initialProfileData.headline);
           const fullProfileData = {
             name: resolved.name,
-            badge: resolved.headline || initialProfileData.badge,
+            badge: cleanResolvedHeadline,
             avatar: resolvedAv,
             inspectionsConducted: formatNumber(resolved.inspectionsConducted),
             faultsIsolated: formatNumber(resolved.faultsIsolated),
             aiScanAccuracy: resolved.aiScanAccuracy,
             location: resolved.location,
-            headline: resolved.headline,
+            headline: cleanResolvedHeadline,
             summary: resolved.summary,
             cover: resolved.cover,
             company: '',
             experiences: resolvedExperiences,
-            operator_id: resolved.id || initialTargetId
+            operator_id: resolved.id || initialTargetId,
+            email: resolved.email,
+            phoneNumber: resolved.phoneNumber,
+            isPublic: resolved.isPublic,
+            showContactInfo: resolved.showContactInfo,
+            showInspectionCounts: resolved.showInspectionCounts,
+            isIdPublic: resolved.isIdPublic,
+            isVerified: resolved.isVerified
           };
           setSelectedPeerProfile(fullProfileData);
           setPeerProfiles((prev) => ({
@@ -6873,17 +7229,23 @@ export function App() {
               id: resolved.id || initialTargetId || `peer-${Date.now()}`,
               verifiedId: resolved.id || initialTargetId,
               name: resolved.name,
-              badge: resolved.headline,
+              badge: cleanResolvedHeadline,
               avatar: resolvedAv,
               inspectionsConducted: resolved.inspectionsConducted,
               faultsIsolated: resolved.faultsIsolated,
               aiScanAccuracy: resolved.aiScanAccuracy,
               location: resolved.location,
-              headline: resolved.headline,
+              headline: cleanResolvedHeadline,
               summary: resolved.summary,
               cover: resolved.cover,
               company: '',
-              meshLinksCount: prev[resolved.name]?.meshLinksCount ?? 120,
+              email: resolved.email,
+              phoneNumber: resolved.phoneNumber,
+              isPublic: resolved.isPublic,
+              showContactInfo: resolved.showContactInfo,
+              showInspectionCounts: resolved.showInspectionCounts,
+              isIdPublic: resolved.isIdPublic,
+              meshLinksCount: prev[resolved.name]?.meshLinksCount ?? 0,
               isConnected: prev[resolved.name]?.isConnected ?? false,
               skills: prev[resolved.name]?.skills || [],
               experiences: resolved.experiences?.length ? resolved.experiences : (prev[resolved.name]?.experiences || []),
@@ -6923,29 +7285,74 @@ export function App() {
 
       if (res.status === 200) {
         const data = await res.json();
-        const u = data?.user;
+        const u = data?.user || (Array.isArray(data?.users) ? data.users[0] : null);
         if (u && (u.chixus_id || u.id || u.operator_key || u.operator_id || u.name || u.full_name)) {
           const operatorKey = String(u.chixus_id || u.operator_key || u.operator_id || u.id || u.username || query).trim().toUpperCase();
-          const isPublicId = u.is_id_public !== false && u.isIdPublic !== false;
-          const name = String(u.name || u.full_name || (isPublicId ? operatorKey : 'Verified CHIXUS Operator'));
-          const role = String(u.role || 'Verified Systems Operator');
-          const isChinaza = operatorKey === 'CHI-7649-NG' || operatorKey === 'CHI-4591-NG' || name.toLowerCase().includes('chinaza');
-          const rawAv = isRealCustomAvatar(u.avatar_url || u.avatar) ? (u.avatar_url || u.avatar) : '';
-          const finalAv = rawAv || (isChinaza ? chinazaAvatar : defaultBlankOperatorAvatar);
+
+          // Fetch authoritative profile endpoint in follow-up so real headline, high-res avatar, privacy & metrics hydrate
+          let profDetail: any = null;
+          if (/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(operatorKey)) {
+            try {
+              const pRes = await fetch(API_ENDPOINTS.USER_PROFILE(operatorKey), {
+                credentials: 'include',
+                headers: reqHeaders
+              }).catch(() => null);
+              const pJson = pRes && pRes.ok ? await pRes.json().catch(() => null) : null;
+              profDetail = pJson?.profile || pJson?.user || pJson || null;
+            } catch {}
+          }
+
+          const myId = getMyActiveNodeId();
+          const isSelf = Boolean(myId && operatorKey === myId);
+          const isPublicId = profDetail?.isIdPublic !== false && profDetail?.is_id_public !== false && u.is_id_public !== false && u.isIdPublic !== false;
+          const isPublic = profDetail?.isPublic !== false && u.is_public !== false && u.isPublic !== false;
+          const showContactInfo = Boolean(profDetail?.showContactInfo ?? u.showContactInfo ?? false);
+          const showInspectionCounts = profDetail?.showInspectionCounts !== false && u.showInspectionCounts !== false;
+
+          const name = isSelf
+            ? (userName || String(profDetail?.name || u.name || u.full_name || operatorKey))
+            : String(profDetail?.name || u.name || u.full_name || (isPublicId ? operatorKey : 'Operator'));
+
+          const realHeadline = isSelf
+            ? sanitizeOperatorHeadline(userHeadline || profDetail?.headline || u.headline || '')
+            : sanitizeOperatorHeadline(profDetail?.headline ?? u.headline ?? u.role ?? '');
+
+          const bestAv =
+            pickBestAvatar(
+              isSelf ? avatarUrl : '',
+              profDetail?.avatarUrl || profDetail?.avatar_url || profDetail?.avatar,
+              u.avatar_url || u.avatar
+            ) || defaultBlankOperatorAvatar;
+
+          const realInspections = isSelf
+            ? Math.max(userInspectionsConducted, scanLogs.length)
+            : Number(profDetail?.metrics?.totalInspections ?? u.inspections ?? u.inspections_conducted ?? 0) || 0;
+          const realFaults = isSelf
+            ? userFaultsIsolated
+            : Number(profDetail?.metrics?.faultsIsolated ?? u.faults ?? u.faults_isolated ?? 0) || 0;
+          const realAccuracy = isSelf
+            ? userAiScanAccuracy
+            : (profDetail?.metrics?.aiScanAccuracy ?? u.accuracy ?? '0.0%');
 
           setNodeSearchResult({
             name,
-            operator_key: isPublicId ? operatorKey : 'ID PRIVATE',
+            operator_key: isPublicId || isSelf ? operatorKey : 'ID PRIVATE',
             operator_id: operatorKey,
-            username: isPublicId ? operatorKey : name,
-            role,
-            avatar_url: finalAv,
-            avatar: finalAv,
-            location: u.location || 'Global Grid // Sovereign Sector',
-            headline: u.headline || 'Verified Hardware & Telemetry Operator',
-            inspections: u.inspections ?? u.inspections_conducted ?? 142,
-            faults: u.faults ?? u.faults_isolated ?? 18,
-            accuracy: u.accuracy ?? 99.2
+            username: isPublicId || isSelf ? operatorKey : name,
+            role: realHeadline,
+            avatar_url: bestAv,
+            avatar: bestAv,
+            location: (isSelf ? userLocation : '') || profDetail?.location || u.location || '',
+            headline: realHeadline,
+            inspections: realInspections,
+            faults: realFaults,
+            accuracy: realAccuracy,
+            isPublic,
+            showContactInfo,
+            showInspectionCounts,
+            isIdPublic: isPublicId,
+            email: profDetail?.email || u.email,
+            phoneNumber: profDetail?.phoneNumber || u.phone
           });
           setNodeSearchError(null);
           sound.playSuccess();
@@ -6974,8 +7381,8 @@ export function App() {
     sound.playSuccess();
     const myId = getMyActiveNodeId();
     const myName = userName || currentUserProfile?.fullName || myId;
-    const myRole = userHeadline || currentUserProfile?.headline || 'Sovereign Grid Operator';
-    const myLoc = userLocation || currentUserProfile?.location || 'Sector Relay // Nigeria';
+    const myRole = sanitizeOperatorHeadline(userHeadline || currentUserProfile?.headline);
+    const myLoc = userLocation || currentUserProfile?.location || '';
     const myAv = isRealCustomAvatar(avatarUrl)
       ? avatarUrl
       : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
@@ -7154,8 +7561,8 @@ export function App() {
     sound.playSuccess();
     const myId = getMyActiveNodeId();
     const myName = userName || currentUserProfile?.fullName || myId;
-    const myRole = userHeadline || currentUserProfile?.headline || 'Sovereign Grid Operator';
-    const myLoc = userLocation || currentUserProfile?.location || 'Sector Relay // Nigeria';
+    const myRole = sanitizeOperatorHeadline(userHeadline || currentUserProfile?.headline);
+    const myLoc = userLocation || currentUserProfile?.location || '';
     const myAv = isRealCustomAvatar(avatarUrl)
       ? avatarUrl
       : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
@@ -7243,11 +7650,9 @@ export function App() {
           ...updated[existingIdx],
           id: senderId ? `c-${senderId}` : updated[existingIdx].id,
           name: req.name || updated[existingIdx].name,
-          role: req.role || updated[existingIdx].role || 'Connected Operator',
-          status: 'Online',
-          avatar: isRealCustomAvatar(req.avatar)
-            ? req.avatar
-            : updated[existingIdx].avatar || req.avatar || defaultBlankOperatorAvatar
+          role: sanitizeOperatorHeadline(req.role) || sanitizeOperatorHeadline(updated[existingIdx].role) || '',
+          status: 'Offline',
+          avatar: pickBestAvatar(req.avatar, updated[existingIdx].avatar) || defaultBlankOperatorAvatar
         };
         return deduplicateContactsList(updated);
       }
@@ -7255,8 +7660,8 @@ export function App() {
         {
           id: targetContactId,
           name: req.name,
-          role: req.role || 'Connected Operator',
-          status: 'Online',
+          role: sanitizeOperatorHeadline(req.role) || '',
+          status: 'Offline',
           avatar: req.avatar || defaultBlankOperatorAvatar
         },
         ...prev
@@ -7460,8 +7865,8 @@ export function App() {
       const newContact: Contact = {
         id: contactId,
         name: targetName,
-        role: targetRole || 'Connected Operator',
-        status: 'Online',
+        role: sanitizeOperatorHeadline(targetRole) || '',
+        status: 'Offline',
         avatar: targetAvatar || defaultBlankOperatorAvatar
       };
       setContacts((prev) => deduplicateContactsList([newContact, ...prev]));
@@ -7524,8 +7929,8 @@ export function App() {
         from_id: myId,
         from_name: myName,
         from_avatar: myAv,
-        from_role: userHeadline || 'Sovereign Grid Operator',
-        from_location: userLocation || 'Sector Relay // Nigeria',
+        from_role: sanitizeOperatorHeadline(userHeadline),
+        from_location: userLocation || '',
         type: 'direct_message',
         title: `💬 New Message from ${myName} (${myId})`,
         detail: `"${cleanMsg}" — Tap to open ${myName}'s profile & reply in the Message tab.`,
@@ -7729,8 +8134,8 @@ export function App() {
               id: String(r.id),
               name: senderName,
               username: senderId,
-              location: String(r.from_location || 'Sector Relay // Nigeria'),
-              role: String(r.from_role || 'Sovereign Grid Operator'),
+              location: String(r.from_location || ''),
+              role: sanitizeOperatorHeadline(r.from_role),
               avatar: senderAv,
               timestamp: formatRelativeTime({ createdAt: Number(r.created_at) || Date.now() }),
               createdAt: Number(r.created_at) || Date.now()
@@ -7830,8 +8235,8 @@ export function App() {
                 {
                   id: targetContactId,
                   name: peerName,
-                  role: isMeSender ? 'Connected Operator' : String(acc.from_role || 'Connected Operator'),
-                  status: 'Online',
+                  role: isMeSender ? '' : sanitizeOperatorHeadline(acc.from_role),
+                  status: 'Offline',
                   avatar: peerLiveAv
                 },
                 ...prev
@@ -8160,8 +8565,8 @@ export function App() {
                 {
                   id: cId,
                   name: senderName,
-                  role: 'Connected Operator',
-                  status: 'Online',
+                  role: '',
+                  status: 'Offline',
                   avatar: senderAv
                 },
                 ...prev
@@ -8342,8 +8747,8 @@ export function App() {
                       avatar: defaultBlankOperatorAvatar,
                       inspectionsConducted: 0,
                       faultsIsolated: 0,
-                      aiScanAccuracy: '99.8%',
-                      location: 'Sector Relay // Nigeria',
+                      aiScanAccuracy: '0.0%',
+                      location: '',
                       summary: '',
                       cover: metallicBanner,
                       company: '',
@@ -8458,6 +8863,7 @@ export function App() {
 
   // Toggle Connect / Follow Peer
   const handleToggleConnectPeer = (peerName: string) => {
+    if (!requireAuthForAction('feed', 'connect_peer')) return;
     sound.playSuccess();
     const isCurrentlyConnected = peerProfiles[peerName]?.isConnected;
     if (!isCurrentlyConnected) {
@@ -8489,6 +8895,7 @@ export function App() {
 
   // Direct Message Peer -> switch to Direct Chat
   const handleMessagePeer = (peer: PeerProfile) => {
+    if (!requireAuthForAction('messages', 'message_peer')) return;
     sound.playClick();
     closePeerProfile();
     setIsPeerProfileModalOpen(false);
@@ -8513,8 +8920,8 @@ export function App() {
           {
             id: newContactId,
             name: peer.name,
-            role: peer.badge || 'Connected Operator',
-            status: 'Online',
+            role: sanitizeOperatorHeadline(peer.badge || peer.headline),
+            status: 'Offline',
             avatar: peer.avatar || defaultBlankOperatorAvatar
           },
           ...prev
@@ -8841,8 +9248,8 @@ export function App() {
               avatar: defaultBlankOperatorAvatar,
               inspectionsConducted: 0,
               faultsIsolated: 0,
-              aiScanAccuracy: '99.8%',
-              location: 'Sector Relay // Nigeria',
+              aiScanAccuracy: '0.0%',
+              location: '',
               summary: '',
               cover: metallicBanner,
               company: '',
@@ -8914,8 +9321,8 @@ export function App() {
               avatar: defaultBlankOperatorAvatar,
               inspectionsConducted: 0,
               faultsIsolated: 0,
-              aiScanAccuracy: '99.8%',
-              location: 'Sector Relay // Nigeria',
+              aiScanAccuracy: '0.0%',
+              location: '',
               summary: '',
               cover: metallicBanner,
               company: '',
@@ -8949,7 +9356,7 @@ export function App() {
       const reader = new FileReader();
       reader.onload = async () => {
         const rawResult = reader.result as string;
-        const result = await compressImageDataUrl(rawResult, 320, 0.72);
+        const result = await compressImageDataUrl(rawResult, 640, 0.88);
         setPeerProfiles((prev) => {
           const target = prev[peerName];
           if (!target) return prev;
@@ -9431,8 +9838,8 @@ export function App() {
     sound.playSuccess();
 
     let recipientName = rawRecipient;
-    let recipientRole = 'CHIXUS Grid Operator';
-    let recipientAvatar = `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(rawRecipient)}`;
+    let recipientRole = '';
+    let recipientAvatar = defaultBlankOperatorAvatar;
 
     // If user typed a CHIXUS Node ID (e.g. CHI-XXXX-NG), look up the operator's profile on the backend
     if (/^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(rawRecipient)) {
@@ -9445,8 +9852,10 @@ export function App() {
         const row = data?.user || data?.profile || data?.data?.[0];
         if (row && typeof row === 'object') {
           recipientName = row.full_name || row.name || rawRecipient.toUpperCase();
-          recipientRole = row.headline || 'CHIXUS Grid Operator';
-          if (row.avatar || row.avatar_url) recipientAvatar = row.avatar || row.avatar_url;
+          recipientRole = sanitizeOperatorHeadline(row.headline);
+          if (isRealCustomAvatar(row.avatar || row.avatar_url)) {
+            recipientAvatar = row.avatar || row.avatar_url;
+          }
         }
       } catch {}
     }
@@ -9461,7 +9870,7 @@ export function App() {
         id: contactId,
         name: recipientName,
         role: recipientRole,
-        status: 'Online',
+        status: 'Offline',
         avatar: recipientAvatar
       };
       setContacts((prev) => [newContact, ...prev]);
@@ -10360,6 +10769,28 @@ export function App() {
   const handleConfirmLogoutProceed = () => {
     sound.playClick();
     saveCurrentAccountVault();
+    const myOpId = !isGuestMode ? (getMyActiveNodeId() || currentUserProfile?.secretId || '').trim().toUpperCase() : '';
+    if (myOpId && getAuthToken()) {
+      try {
+        fetch(API_ENDPOINTS.PRESENCE_HEARTBEAT(), {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            operatorId: myOpId,
+            operator_id: myOpId,
+            chixus_id: myOpId,
+            fullName: userName || '',
+            full_name: userName || '',
+            visibility: 'stealth_offline',
+            status: 'offline'
+          })
+        }).catch(() => {});
+      } catch {}
+    }
+    setLiveOnlineOperators([]);
+    setLiveOnlineNames([]);
     void logoutSession();
     setIsGuestMode(false);
     setPendingGuestRedirect(null);
@@ -11815,7 +12246,7 @@ export function App() {
       const reader = new FileReader();
       reader.onload = async () => {
         const rawResult = reader.result as string;
-        const result = await compressImageDataUrl(rawResult, 280, 0.72);
+        const result = await compressImageDataUrl(rawResult, 640, 0.88);
         const myNodeId = getMyActiveNodeId();
         setAvatarUrl(result);
         setEditAvatarPreview(result);
@@ -11889,12 +12320,12 @@ export function App() {
     }
   };
 
-  const handleSaveProfileEdits = (e: React.FormEvent) => {
+  const handleSaveProfileEdits = async (e: React.FormEvent) => {
     e.preventDefault();
     sound.playSuccess();
     const previousName = (userName || '').trim();
     const updatedName = safeTrim(editNameInput) || previousName || 'Operator';
-    const updatedHeadline = safeTrim(editHeadlineInput);
+    const updatedHeadline = sanitizeOperatorHeadline(editHeadlineInput);
     const updatedLocation = safeTrim(editLocationInput) || userLocation;
     const myNodeId = getMyActiveNodeId() || '';
 
@@ -12039,8 +12470,10 @@ export function App() {
 
     // Synchronize profile updates to backend REST endpoints (/api/account/me & /api/users/profile)
     if (myNodeId && getAuthToken()) {
-      const compactProfileAvatar =
-        isRealCustomAvatar(finalAvatar) && finalAvatar.length < 2500 ? finalAvatar : undefined;
+      const preparedProfileAvatar = isRealCustomAvatar(finalAvatar)
+        ? await prepareAvatarForBackendSync(finalAvatar)
+        : '';
+      const validBackendAvatar = isRealCustomAvatar(preparedProfileAvatar) ? preparedProfileAvatar : undefined;
       fetch(API_ENDPOINTS.ACCOUNT_ME(), {
         method: 'PATCH',
         credentials: 'include',
@@ -12049,7 +12482,7 @@ export function App() {
           full_name: updatedName,
           headline: updatedHeadline,
           location: updatedLocation,
-          ...(compactProfileAvatar ? { avatar: compactProfileAvatar } : {})
+          ...(validBackendAvatar ? { avatar: validBackendAvatar } : {})
         })
       }).catch(() => {});
       fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
@@ -12060,7 +12493,7 @@ export function App() {
           headline: updatedHeadline,
           summary: editSummaryInput || '',
           location: updatedLocation,
-          ...(compactProfileAvatar ? { avatarUrl: compactProfileAvatar } : {})
+          ...(validBackendAvatar ? { avatarUrl: validBackendAvatar } : {})
         })
       }).catch(() => {});
     }
@@ -12151,6 +12584,10 @@ export function App() {
             localStorage.setItem('chixus_onboard_stage_v1', 'main_app');
           } catch {}
           setToastFeedback(null);
+          closePeerProfile();
+          setIsProfileModalOpen(false);
+          setIsPeerProfileModalOpen(false);
+          setNodeSearchResult(null);
           setIsGuestMode(true);
           setActiveTab('feed');
           setIsChatOpen(false);
@@ -12567,8 +13004,7 @@ export function App() {
                       const isChinazaOp = opId === 'CHI-7649-NG' || opId === 'CHI-4591-NG';
                       const opFullName = authenticatedUser.full_name || opId;
                       const opLocation = authenticatedUser.location || 'Sector Relay // Nigeria';
-                      const rawOpHeadline = authenticatedUser.headline || '';
-                      const opHeadline = rawOpHeadline === 'CHIXUS Hardware & Grid Operator' ? '' : rawOpHeadline;
+                      const opHeadline = sanitizeOperatorHeadline(authenticatedUser.headline);
 
                       const rawAuthAv = authenticatedUser.avatar_url || '';
                       const cleanAuthAv =
@@ -13138,7 +13574,7 @@ export function App() {
                       id="reg-headline-input"
                       value={regHeadline}
                       onChange={(e) => setRegHeadline(e.target.value)}
-                      placeholder="e.g. Field Maintenance Engineer"
+                      placeholder="Enter your title or headline (optional)"
                       className="futuristic-dark-input"
                       style={{
                         width: '100%',
@@ -15505,22 +15941,67 @@ export function App() {
 
                 {/* Feed Timeline Posts */}
                 {posts.length === 0 ? (
-                  <div
-                    id="feed-timeline-empty-state"
-                    className={`my-5 flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-5 py-12 text-center ${
-                      darkModeTheme
-                        ? 'border-sky-400/30 bg-[#0d131f]/70 text-slate-200'
-                        : 'border-slate-300 bg-white text-slate-900'
-                    }`}
-                  >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
-                      <Radio className="h-6 w-6" />
+                  !hasLoadedFeed ? (
+                    <div
+                      id="feed-timeline-loading-state"
+                      className={`my-5 flex flex-col items-center justify-center gap-3 rounded-2xl border px-5 py-12 text-center ${
+                        darkModeTheme
+                          ? 'border-sky-400/25 bg-[#0d131f]/70 text-slate-200'
+                          : 'border-slate-300 bg-white text-slate-900'
+                      }`}
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
+                        <RefreshCw className="h-6 w-6 animate-spin" />
+                      </div>
+                      <div className="font-mono text-[15px] font-bold">Loading Community Feed...</div>
+                      <div className="max-w-[380px] font-mono text-xs leading-relaxed text-slate-500">
+                        Fetching public transmissions from the CHIXUS network.
+                      </div>
                     </div>
-                    <div className="font-mono text-[15px] font-bold">No Transmissions Broadcast Yet.</div>
-                    <div className="max-w-[380px] font-mono text-xs leading-relaxed text-slate-500">
-                      The network timeline is waiting for authentic operator broadcasts.
+                  ) : feedLoadError ? (
+                    <div
+                      id="feed-timeline-error-state"
+                      className={`my-5 flex flex-col items-center justify-center gap-3 rounded-2xl border px-5 py-12 text-center ${
+                        darkModeTheme
+                          ? 'border-rose-400/30 bg-[#0d131f]/80 text-slate-200'
+                          : 'border-rose-300 bg-white text-slate-900'
+                      }`}
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-400/30 bg-rose-500/10 text-rose-400">
+                        <AlertTriangle className="h-6 w-6" />
+                      </div>
+                      <div className="font-mono text-[14px] font-bold text-rose-400">{feedLoadError}</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setHasLoadedFeed(false);
+                          setFeedLoadError(null);
+                          setFeedRetryTick((t) => t + 1);
+                        }}
+                        className="rounded-lg border border-sky-400/45 bg-sky-500/15 px-4 py-2 font-mono text-xs font-bold text-sky-300 cursor-pointer hover:bg-sky-500/25"
+                      >
+                        Retry
+                      </button>
                     </div>
-                  </div>
+                  ) : (
+                    <div
+                      id="feed-timeline-empty-state"
+                      className={`my-5 flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-5 py-12 text-center ${
+                        darkModeTheme
+                          ? 'border-sky-400/30 bg-[#0d131f]/70 text-slate-200'
+                          : 'border-slate-300 bg-white text-slate-900'
+                      }`}
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
+                        <Radio className="h-6 w-6" />
+                      </div>
+                      <div className="font-mono text-[15px] font-bold">No Transmissions Broadcast Yet.</div>
+                      <div className="max-w-[380px] font-mono text-xs leading-relaxed text-slate-500">
+                        The network timeline is waiting for authentic operator broadcasts.
+                      </div>
+                    </div>
+                  )
                 ) : (
                   posts.map((post) => {
                   const isInstantLinkedInRepost = Boolean(post.resharedPost && !safeTrim(post.content));
@@ -15638,18 +16119,23 @@ export function App() {
                               >
                                 {displayPostAuthor}
                               </span>
-                              {(displayPostBadge || (isMyOwnPost && userHeadline)) ? (
-                                <span
-                                  className="lg:hidden tactical-capsule-badge rounded-md border px-2 py-0.5 font-mono text-[10.5px]"
-                                  style={{
-                                    background: darkModeTheme ? 'rgba(15, 23, 42, 0.85)' : '#e2e8f0',
-                                    borderColor: darkModeTheme ? 'rgba(148, 163, 184, 0.25)' : '#cbd5e1',
-                                    color: darkModeTheme ? '#cbd5e1' : '#334155'
-                                  }}
-                                >
-                                  {displayPostBadge || 'QA & Diagnostic Testing Account'}
-                                </span>
-                              ) : null}
+                              {(() => {
+                                const cleanDisplayBadge = sanitizeOperatorHeadline(
+                                  isMyOwnPost ? (userHeadline || displayPostBadge) : displayPostBadge
+                                );
+                                return cleanDisplayBadge ? (
+                                  <span
+                                    className="lg:hidden tactical-capsule-badge rounded-md border px-2 py-0.5 font-mono text-[10.5px]"
+                                    style={{
+                                      background: darkModeTheme ? 'rgba(15, 23, 42, 0.85)' : '#e2e8f0',
+                                      borderColor: darkModeTheme ? 'rgba(148, 163, 184, 0.25)' : '#cbd5e1',
+                                      color: darkModeTheme ? '#cbd5e1' : '#334155'
+                                    }}
+                                  >
+                                    {cleanDisplayBadge}
+                                  </span>
+                                ) : null;
+                              })()}
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
                               <span>{formatRelativeTime(post, nowTick)} •</span>
@@ -16115,10 +16601,17 @@ export function App() {
                           const authorPart = rawAuthorPart ? (isMyComment ? userName : rawAuthorPart) : null;
                           const textPart = parts.length > 1 ? parts.slice(1).join(': ') : comm;
                           const commentAvatar = isMyComment
-                            ? avatarUrl
-                            : authorPart && peerProfiles[authorPart]?.avatar
-                              ? peerProfiles[authorPart].avatar
-                              : avatarUrl;
+                            ? (avatarUrl || defaultBlankOperatorAvatar)
+                            : getLivePeerAvatar(
+                                undefined,
+                                authorPart || '',
+                                undefined,
+                                peerProfiles,
+                                contacts,
+                                incomingConnectionRequests,
+                                notifications,
+                                nodeSearchResult
+                              );
 
                           return (
                             <div
@@ -21397,6 +21890,14 @@ export function App() {
                           title={`View ${nodeSearchResult.name}'s Profile`}
                         />
                         <span
+                          title={
+                            isUserTrulyOnline({
+                              id: nodeSearchResult.operator_id || nodeSearchResult.username,
+                              name: nodeSearchResult.name
+                            })
+                              ? 'Online'
+                              : 'Offline'
+                          }
                           style={{
                             position: 'absolute',
                             bottom: '2px',
@@ -21404,7 +21905,12 @@ export function App() {
                             width: '11px',
                             height: '11px',
                             borderRadius: '50%',
-                            backgroundColor: '#10b981',
+                            backgroundColor: isUserTrulyOnline({
+                              id: nodeSearchResult.operator_id || nodeSearchResult.username,
+                              name: nodeSearchResult.name
+                            })
+                              ? '#10b981'
+                              : '#64748b',
                             border: '2px solid #0d1322'
                           }}
                         />
@@ -21419,39 +21925,45 @@ export function App() {
                           flexShrink: 0
                         }}
                       >
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '5px 10px',
-                            borderRadius: '8px',
-                            background: 'rgba(56, 189, 248, 0.14)',
-                            border: '1px solid rgba(56, 189, 248, 0.45)',
-                            color: '#38bdf8',
-                            fontSize: '11px',
-                            fontFamily: 'monospace',
-                            fontWeight: 900,
-                            letterSpacing: '0.6px',
-                            boxShadow: '0 2px 10px rgba(56, 189, 248, 0.15)'
-                          }}
-                        >
-                          <Terminal style={{ width: '12px', height: '12px', color: '#38bdf8' }} />
-                          <span>{nodeSearchResult.operator_key || nodeSearchResult.operator_id || nodeSearchResult.username}</span>
-                        </div>
-                        <span
-                          style={{
-                            fontSize: '9.5px',
-                            fontFamily: 'monospace',
-                            color: '#94a3b8',
-                            background: '#161922',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            border: '1px solid #282d38'
-                          }}
-                        >
-                          {nodeSearchResult.role || 'Certified Operator'}
-                        </span>
+                        {(nodeSearchResult.isPublic !== false ||
+                          (!isGuestMode && getMyActiveNodeId() === String(nodeSearchResult.operator_id || '').toUpperCase())) &&
+                        nodeSearchResult.isIdPublic !== false ? (
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              background: 'rgba(56, 189, 248, 0.14)',
+                              border: '1px solid rgba(56, 189, 248, 0.45)',
+                              color: '#38bdf8',
+                              fontSize: '11px',
+                              fontFamily: 'monospace',
+                              fontWeight: 900,
+                              letterSpacing: '0.6px',
+                              boxShadow: '0 2px 10px rgba(56, 189, 248, 0.15)'
+                            }}
+                          >
+                            <Terminal style={{ width: '12px', height: '12px', color: '#38bdf8' }} />
+                            <span>{nodeSearchResult.operator_key || nodeSearchResult.operator_id || nodeSearchResult.username}</span>
+                          </div>
+                        ) : null}
+                        {sanitizeOperatorHeadline(nodeSearchResult.role) ? (
+                          <span
+                            style={{
+                              fontSize: '9.5px',
+                              fontFamily: 'monospace',
+                              color: '#94a3b8',
+                              background: '#161922',
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              border: '1px solid #282d38'
+                            }}
+                          >
+                            {sanitizeOperatorHeadline(nodeSearchResult.role)}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
@@ -21495,18 +22007,20 @@ export function App() {
                         {nodeSearchResult.name}
                       </button>
 
-                      <div
-                        style={{
-                          fontSize: '11.5px',
-                          color: darkModeTheme ? '#cbd5e1' : '#334155',
-                          fontFamily: 'monospace',
-                          fontWeight: 600,
-                          lineHeight: 1.4,
-                          wordBreak: 'break-word'
-                        }}
-                      >
-                        {nodeSearchResult.headline || 'Verified Hardware & Telemetry Operator'}
-                      </div>
+                      {sanitizeOperatorHeadline(nodeSearchResult.headline) ? (
+                        <div
+                          style={{
+                            fontSize: '11.5px',
+                            color: darkModeTheme ? '#cbd5e1' : '#334155',
+                            fontFamily: 'monospace',
+                            fontWeight: 600,
+                            lineHeight: 1.4,
+                            wordBreak: 'break-word'
+                          }}
+                        >
+                          {sanitizeOperatorHeadline(nodeSearchResult.headline)}
+                        </div>
+                      ) : null}
 
                       {nodeSearchResult.location && (
                         <div
@@ -21528,38 +22042,58 @@ export function App() {
                       )}
                     </div>
 
-                    {/* Telemetry Stats: Inspections, Faults, Accuracy */}
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, 1fr)',
-                        gap: '6px',
-                        padding: '8px 10px',
-                        background: '#090d16',
-                        borderRadius: '8px',
-                        border: '1px solid #1e2638',
-                        fontFamily: 'monospace'
-                      }}
-                    >
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>INSPECTIONS</div>
-                        <div style={{ fontSize: '13px', fontWeight: 900, color: '#38bdf8' }}>
-                          {nodeSearchResult.inspections ?? 142}
+                    {/* Telemetry Stats: Inspections, Faults, Accuracy (Respecting privacy settings) */}
+                    {(() => {
+                      const isSelfSearch =
+                        !isGuestMode &&
+                        Boolean(
+                          getMyActiveNodeId() &&
+                            String(nodeSearchResult.operator_id || nodeSearchResult.username || '')
+                              .trim()
+                              .toUpperCase() === getMyActiveNodeId()
+                        );
+                      const isConnectedSearch = isSelfSearch || isConnectedToUser(nodeSearchResult.name, nodeSearchResult.operator_id);
+                      const canSeeSearchStats =
+                        isSelfSearch ||
+                        ((nodeSearchResult.isPublic !== false || isConnectedSearch) &&
+                          nodeSearchResult.showInspectionCounts !== false);
+                      const rawAcc = String(nodeSearchResult.accuracy ?? '').trim();
+                      const formattedAcc = rawAcc ? (rawAcc.endsWith('%') ? rawAcc : `${rawAcc}%`) : '0.0%';
+
+                      return (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, 1fr)',
+                            gap: '6px',
+                            padding: '8px 10px',
+                            background: '#090d16',
+                            borderRadius: '8px',
+                            border: '1px solid #1e2638',
+                            fontFamily: 'monospace'
+                          }}
+                        >
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '9px', color: '#94a3b8' }}>INSPECTIONS</div>
+                            <div style={{ fontSize: '13px', fontWeight: 900, color: canSeeSearchStats ? '#38bdf8' : '#64748b' }}>
+                              {canSeeSearchStats ? (nodeSearchResult.inspections ?? 0) : 'Private'}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '9px', color: '#94a3b8' }}>FAULTS</div>
+                            <div style={{ fontSize: '13px', fontWeight: 900, color: canSeeSearchStats ? '#34d399' : '#64748b' }}>
+                              {canSeeSearchStats ? (nodeSearchResult.faults ?? 0) : 'Private'}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '9px', color: '#94a3b8' }}>ACCURACY</div>
+                            <div style={{ fontSize: '13px', fontWeight: 900, color: canSeeSearchStats ? '#f59e0b' : '#64748b' }}>
+                              {canSeeSearchStats ? formattedAcc : 'Private'}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>FAULTS</div>
-                        <div style={{ fontSize: '13px', fontWeight: 900, color: '#34d399' }}>
-                          {nodeSearchResult.faults ?? 18}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>ACCURACY</div>
-                        <div style={{ fontSize: '13px', fontWeight: 900, color: '#f59e0b' }}>
-                          {nodeSearchResult.accuracy ? `${nodeSearchResult.accuracy}%` : '99.2%'}
-                        </div>
-                      </div>
-                    </div>
+                      );
+                    })()}
 
                     {/* Bottom Row Inside the Box: Dossier, Message, and Connected aligned professionally in a 3-column grid */}
                     <div
@@ -25240,7 +25774,7 @@ export function App() {
                       if (file) {
                         const reader = new FileReader();
                         reader.onload = async () => {
-                          const compressed = await compressImageDataUrl(reader.result as string, 280, 0.72);
+                          const compressed = await compressImageDataUrl(reader.result as string, 640, 0.88);
                           setEditAvatarPreview(compressed);
                           setAvatarUrl(compressed);
                           const myNodeId = getMyActiveNodeId();
@@ -26081,14 +26615,14 @@ export function App() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '-24px' }}>
                     <div style={{ position: 'relative', flexShrink: 0 }}>
                       <img
-                        src={peer.avatar}
+                        src={peer.avatar || defaultBlankOperatorAvatar}
                         alt={peer.name}
                         onClick={() => {
                           sound.playClick();
                           setLightboxImage({
-                            url: peer.avatar || chinazaAvatar,
+                            url: peer.avatar || defaultBlankOperatorAvatar,
                             title: `${peer.name} — Profile Picture`,
-                            subtitle: peer.headline || peer.location
+                            subtitle: sanitizeOperatorHeadline(peer.headline) || peer.location
                           });
                         }}
                         title="Tap to view profile picture in full screen"
@@ -26105,6 +26639,14 @@ export function App() {
                         }}
                       />
                       <span
+                        title={
+                          isUserTrulyOnline({
+                            id: (peer as any).verifiedId || (peer as any).operator_id || peer.id,
+                            name: peer.name
+                          })
+                            ? 'Online'
+                            : 'Offline'
+                        }
                         style={{
                           position: 'absolute',
                           bottom: '4px',
@@ -26112,7 +26654,12 @@ export function App() {
                           width: '12px',
                           height: '12px',
                           borderRadius: '50%',
-                          backgroundColor: '#38bdf8',
+                          backgroundColor: isUserTrulyOnline({
+                            id: (peer as any).verifiedId || (peer as any).operator_id || peer.id,
+                            name: peer.name
+                          })
+                            ? '#10b981'
+                            : '#64748b',
                           border: '2px solid #090c12'
                         }}
                       />
@@ -26641,7 +27188,7 @@ export function App() {
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <img
-                                  src={end.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400'}
+                                  src={end.avatar || defaultBlankOperatorAvatar}
                                   alt={end.author}
                                   style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }}
                                 />
@@ -26777,420 +27324,519 @@ export function App() {
               </div>
 
               {/* Card Profile Details */}
-              <div style={{ padding: '0 18px 24px', display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', zIndex: 3 }}>
-                {/* Avatar with Verification Halo (Tap to view full profile photo) */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '-24px' }}>
-                  <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <img
-                      src={selectedUserNode.avatar}
-                      alt={selectedUserNode.name}
-                      onClick={() => {
-                        sound.playClick();
-                        setLightboxImage({
-                          url: selectedUserNode.avatar,
-                          title: `${selectedUserNode.name} — Profile Picture`,
-                          subtitle: selectedUserNode.headline || selectedUserNode.location
-                        });
-                      }}
-                      title="Tap to view profile picture in full screen"
-                      style={{
-                        width: '84px',
-                        height: '84px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: '3px solid #38bdf8',
-                        boxShadow: '0 4px 18px rgba(56, 189, 248, 0.45)',
-                        backgroundColor: '#090d16',
-                        cursor: 'zoom-in',
-                        display: 'block'
-                      }}
-                    />
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: '4px',
-                        right: '4px',
-                        width: '12px',
-                        height: '12px',
-                        borderRadius: '50%',
-                        backgroundColor: '#10b981',
-                        border: '2px solid #18181b'
-                      }}
-                    />
-                  </div>
+              {(() => {
+                const nodeOpId = String(selectedUserNode.operatorId || '').trim().toUpperCase();
+                const isSelfNode =
+                  !isGuestMode &&
+                  (Boolean(nodeOpId && getMyActiveNodeId() === nodeOpId) ||
+                    (userName && selectedUserNode.name.toLowerCase() === userName.trim().toLowerCase()));
+                const isNodeConnected = isSelfNode || isConnectedToUser(selectedUserNode.name, nodeOpId);
+                const canViewNodeDetails = isSelfNode || isNodeConnected || selectedUserNode.isPublic !== false;
+                const canViewNodeMetrics = isSelfNode || (canViewNodeDetails && selectedUserNode.showInspectionCounts !== false);
+                const canViewNodeContact = isSelfNode || (canViewNodeDetails && selectedUserNode.showContactInfo === true);
+                const isNodeOnline = isUserTrulyOnline({
+                  id: nodeOpId || selectedUserNode.id,
+                  name: selectedUserNode.name
+                });
+                const cleanNodeBadge = sanitizeOperatorHeadline(selectedUserNode.badge);
+                const cleanNodeHeadline = sanitizeOperatorHeadline(selectedUserNode.headline);
 
-                  {/* Telemetry Status Chip */}
-                  <div
-                    style={{
-                      background: 'rgba(56, 189, 248, 0.12)',
-                      border: '1px solid rgba(56, 189, 248, 0.35)',
-                      borderRadius: '8px',
-                      padding: '4px 10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px'
-                    }}
-                  >
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#38bdf8' }} />
-                    <span style={{ fontSize: '9px', color: '#38bdf8', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                      ONLINE
-                    </span>
-                  </div>
-                </div>
-
-                {/* Operator Name and Details */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <h2
-                      style={{
-                        margin: 0,
-                        fontSize: '18px',
-                        fontWeight: 900,
-                        fontFamily: 'monospace',
-                        color: '#ffffff',
-                        letterSpacing: '0.3px'
-                      }}
-                    >
-                      {selectedUserNode.name}
-                    </h2>
-                  </div>
-
-                  {/* Professional Role Badge */}
-                  {selectedUserNode.badge ? (
-                    <div
-                      style={{
-                        display: 'inline-block',
-                        marginTop: '6px',
-                        fontSize: '9px',
-                        background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                        color: '#ffffff',
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        fontFamily: 'monospace',
-                        fontWeight: 'bold',
-                        letterSpacing: '0.5px',
-                        boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)'
-                      }}
-                    >
-                      {selectedUserNode.badge}
-                    </div>
-                  ) : null}
-
-                  {/* Headline */}
-                  {selectedUserNode.headline && (
-                    <div style={{ fontSize: '11px', color: '#cbd5e1', fontFamily: 'monospace', marginTop: '6px', lineHeight: 1.4 }}>
-                      {selectedUserNode.headline}
-                    </div>
-                  )}
-
-                  {/* Location */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '6px' }}>
-                    <MapPin style={{ width: '12px', height: '12px', color: '#38bdf8' }} />
-                    <span>{selectedUserNode.location || 'Benin City, Nigeria'}</span>
-                  </div>
-                </div>
-
-                {/* Telemetry Metrics */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(3, 1fr)',
-                    gap: '8px',
-                    backgroundColor: '#27272a',
-                    border: '1px solid #3f3f46',
-                    borderRadius: '10px',
-                    padding: '10px 8px',
-                    textAlign: 'center'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 900, color: '#38bdf8', fontFamily: 'monospace' }}>
-                      {selectedUserNode.inspectionsConducted || '1,420'}
-                    </div>
-                    <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
-                      Inspections
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 900, color: '#fb7185', fontFamily: 'monospace' }}>
-                      {selectedUserNode.faultsIsolated ?? '112'}
-                    </div>
-                    <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
-                      Faults Isolated
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 900, color: '#10b981', fontFamily: 'monospace' }}>
-                      {selectedUserNode.aiScanAccuracy || '99.8%'}
-                    </div>
-                    <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
-                      AI Accuracy
-                    </div>
-                  </div>
-                </div>
-
-                {/* Dossier Executive Summary */}
-                {selectedUserNode.summary && (
-                  <div
-                    style={{
-                      padding: '10px',
-                      borderRadius: '8px',
-                      backgroundColor: '#27272a',
-                      border: '1px solid #3f3f46',
-                      fontSize: '11px',
-                      color: '#d4d4d8',
-                      fontFamily: 'monospace',
-                      lineHeight: 1.5
-                    }}
-                  >
-                    <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', marginBottom: '4px', textTransform: 'uppercase' }}>
-                      Operator Dossier Summary
-                    </div>
-                    {selectedUserNode.summary}
-                  </div>
-                )}
-
-                {/* Peer Endorsements Card on User Node */}
-                <div
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '8px',
-                    backgroundColor: '#27272a',
-                    border: '1px solid #3f3f46',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Peer Endorsements
-                    </div>
-                    <span style={{ fontSize: '9px', color: '#a1a1aa', fontFamily: 'monospace' }}>
-                      {(selectedUserNode.name === userName
-                        ? profileComments.filter((pc) => !isFakeEndorsement(pc))
-                        : (peerProfiles[selectedUserNode.name]?.endorsements || []).filter((pc: any) => !isFakeEndorsement(pc))
-                      ).length} Recorded
-                    </span>
-                  </div>
-
-                  {selectedUserNode.name !== userName ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        borderRadius: '6px',
-                        background: '#18181b',
-                        border: '1px solid #3f3f46',
-                        gap: '8px'
-                      }}
-                    >
-                      {isConnectedToUser(selectedUserNode.name) ? (
-                        <div style={{ fontSize: '10px', color: '#10b981', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                          <UserCheck style={{ width: '12px', height: '12px' }} />
-                          <span>Connected</span>
-                        </div>
-                      ) : (
-                        <div style={{ fontSize: '10px', color: '#f59e0b', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                          <Lock style={{ width: '12px', height: '12px' }} />
-                          <span>Connect first</span>
-                        </div>
-                      )}
-
-                      {isConnectedToUser(selectedUserNode.name) ? (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEndorsementModal(selectedUserNode.name)}
+                return (
+                  <div style={{ padding: '0 18px 24px', display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', zIndex: 3 }}>
+                    {/* Avatar with Verification Halo (Tap to view full profile photo) */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '-24px' }}>
+                      <div style={{ position: 'relative', flexShrink: 0 }}>
+                        <img
+                          src={selectedUserNode.avatar || defaultBlankOperatorAvatar}
+                          alt={selectedUserNode.name}
+                          onClick={() => {
+                            sound.playClick();
+                            setLightboxImage({
+                              url: selectedUserNode.avatar || defaultBlankOperatorAvatar,
+                              title: `${selectedUserNode.name} — Profile Picture`,
+                              subtitle: cleanNodeHeadline || selectedUserNode.location
+                            });
+                          }}
+                          title="Tap to view profile picture in full screen"
                           style={{
-                            padding: '5px 12px',
-                            borderRadius: '6px',
-                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                            border: '1px solid #38bdf8',
-                            color: '#ffffff',
-                            fontSize: '10px',
+                            width: '84px',
+                            height: '84px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            border: '3px solid #38bdf8',
+                            boxShadow: '0 4px 18px rgba(56, 189, 248, 0.45)',
+                            backgroundColor: '#090d16',
+                            cursor: 'zoom-in',
+                            display: 'block'
+                          }}
+                        />
+                        <span
+                          title={isNodeOnline ? 'Online' : 'Offline'}
+                          style={{
+                            position: 'absolute',
+                            bottom: '4px',
+                            right: '4px',
+                            width: '12px',
+                            height: '12px',
+                            borderRadius: '50%',
+                            backgroundColor: isNodeOnline ? '#10b981' : '#64748b',
+                            border: '2px solid #18181b'
+                          }}
+                        />
+                      </div>
+
+                      {/* Real Presence Status Chip */}
+                      <div
+                        style={{
+                          background: isNodeOnline ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.14)',
+                          border: isNodeOnline ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(100, 116, 139, 0.35)',
+                          borderRadius: '8px',
+                          padding: '4px 10px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px'
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '6px',
+                            height: '6px',
+                            borderRadius: '50%',
+                            backgroundColor: isNodeOnline ? '#10b981' : '#64748b'
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: '9px',
+                            color: isNodeOnline ? '#10b981' : '#94a3b8',
                             fontFamily: 'monospace',
-                            fontWeight: 'bold',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            boxShadow: '0 2px 6px rgba(2, 132, 199, 0.3)'
+                            fontWeight: 'bold'
                           }}
                         >
-                          <Edit3 style={{ width: '11px', height: '11px' }} />
-                          <span>Edit Endorsements</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleConnectAndNotify(selectedUserNode.name)}
+                          {isNodeOnline ? 'ONLINE' : 'OFFLINE'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Operator Name and Details */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <h2
                           style={{
-                            padding: '5px 12px',
-                            borderRadius: '6px',
-                            background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                            border: 'none',
-                            color: '#ffffff',
-                            fontSize: '10px',
+                            margin: 0,
+                            fontSize: '18px',
+                            fontWeight: 900,
                             fontFamily: 'monospace',
-                            fontWeight: 'bold',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            boxShadow: '0 2px 6px rgba(5, 150, 105, 0.3)'
+                            color: '#ffffff',
+                            letterSpacing: '0.3px'
                           }}
                         >
-                          <UserCheck style={{ width: '11px', height: '11px' }} />
-                          <span>Connect Node</span>
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '10px', color: '#a1a1aa', fontFamily: 'monospace', fontStyle: 'italic', padding: '2px 0' }}>
-                      Visiting operators can leave technical endorsements on your public profile here.
-                    </div>
-                  )}
-
-                  {/* Endorsements List */}
-                  {(() => {
-                    const nodeEndorsementsList = selectedUserNode.name === userName
-                      ? profileComments.filter((pc) => !isFakeEndorsement(pc))
-                      : (peerProfiles[selectedUserNode.name]?.endorsements || []).filter((pc: any) => !isFakeEndorsement(pc));
-
-                    if (nodeEndorsementsList.length === 0) {
-                      return (
-                        <div style={{ fontSize: '10px', color: '#a1a1aa', textAlign: 'center', padding: '8px', fontFamily: 'monospace', background: '#18181b', borderRadius: '6px', border: '1px dashed #3f3f46' }}>
-                          {selectedUserNode.name === userName
-                            ? 'No endorsements yet. Peer endorsements received will appear here.'
-                            : `Be the first verified operator to endorse ${selectedUserNode.name}!`}
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '130px', overflowY: 'auto' }}>
-                        {nodeEndorsementsList.map((end: any) => (
-                          <div
-                            key={end.id}
+                          {selectedUserNode.name}
+                        </h2>
+                        {nodeOpId && selectedUserNode.isIdPublic !== false && canViewNodeDetails ? (
+                          <span
                             style={{
-                              padding: '6px 8px',
-                              borderRadius: '6px',
-                              background: '#18181b',
-                              border: '1px solid #3f3f46',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '3px',
-                              fontFamily: 'monospace'
+                              fontSize: '9.5px',
+                              fontFamily: 'monospace',
+                              color: '#38bdf8',
+                              background: 'rgba(56, 189, 248, 0.12)',
+                              border: '1px solid rgba(56, 189, 248, 0.35)',
+                              padding: '2px 7px',
+                              borderRadius: '6px'
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <img
-                                  src={end.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400'}
-                                  alt={end.author}
-                                  style={{
-                                    width: '18px',
-                                    height: '18px',
-                                    borderRadius: '50%',
-                                    objectFit: 'cover',
-                                    border: '1px solid #38bdf8'
-                                  }}
-                                />
-                                <span style={{ fontSize: '10px', fontWeight: 'bold', color: '#38bdf8' }}>
-                                  {end.author}
-                                </span>
-                                {end.badge ? (
-                                  <span style={{ fontSize: '8px', color: '#c084fc' }}>{end.badge}</span>
-                                ) : null}
-                              </div>
-                              <span style={{ fontSize: '8px', color: '#a1a1aa' }}>{formatRelativeTime(end, nowTick)}</span>
+                            {nodeOpId}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {/* Professional Role Badge */}
+                      {cleanNodeBadge ? (
+                        <div
+                          style={{
+                            display: 'inline-block',
+                            marginTop: '6px',
+                            fontSize: '9px',
+                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                            color: '#ffffff',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontFamily: 'monospace',
+                            fontWeight: 'bold',
+                            letterSpacing: '0.5px',
+                            boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)'
+                          }}
+                        >
+                          {cleanNodeBadge}
+                        </div>
+                      ) : null}
+
+                      {/* Headline */}
+                      {cleanNodeHeadline && cleanNodeHeadline !== cleanNodeBadge ? (
+                        <div style={{ fontSize: '11px', color: '#cbd5e1', fontFamily: 'monospace', marginTop: '6px', lineHeight: 1.4 }}>
+                          {cleanNodeHeadline}
+                        </div>
+                      ) : null}
+
+                      {/* Location */}
+                      {selectedUserNode.location ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '6px' }}>
+                          <MapPin style={{ width: '12px', height: '12px', color: '#38bdf8' }} />
+                          <span>{selectedUserNode.location}</span>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {!canViewNodeDetails ? (
+                      <div
+                        style={{
+                          padding: '14px',
+                          borderRadius: '10px',
+                          backgroundColor: '#27272a',
+                          border: '1px solid #3f3f46',
+                          fontSize: '11px',
+                          color: '#d4d4d8',
+                          fontFamily: 'monospace',
+                          lineHeight: 1.5,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px'
+                        }}
+                      >
+                        <Lock style={{ width: '18px', height: '18px', color: '#f59e0b', flexShrink: 0 }} />
+                        <span>
+                          This operator&apos;s full profile details are private. Connect with {selectedUserNode.name} to view dossier metrics, bio, and deployments.
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Telemetry Metrics */}
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, 1fr)',
+                            gap: '8px',
+                            backgroundColor: '#27272a',
+                            border: '1px solid #3f3f46',
+                            borderRadius: '10px',
+                            padding: '10px 8px',
+                            textAlign: 'center'
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '14px', fontWeight: 900, color: canViewNodeMetrics ? '#38bdf8' : '#71717a', fontFamily: 'monospace' }}>
+                              {canViewNodeMetrics ? (selectedUserNode.inspectionsConducted ?? 0) : 'Private'}
                             </div>
-                            {(end.roleOrTopic || end.responsibility) && (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px', marginBottom: '2px' }}>
-                                {end.roleOrTopic && (
-                                  <span style={{ fontSize: '8px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8' }}>
-                                    Role: {end.roleOrTopic}
-                                  </span>
-                                )}
-                                {end.responsibility && (
-                                  <span style={{ fontSize: '8px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#34d399' }}>
-                                    Resp: {end.responsibility}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <div style={{ fontSize: '10px', color: '#d4d4d8', lineHeight: 1.4 }}>
-                              {end.comment}
+                            <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
+                              Inspections
                             </div>
                           </div>
-                        ))}
+                          <div>
+                            <div style={{ fontSize: '14px', fontWeight: 900, color: canViewNodeMetrics ? '#fb7185' : '#71717a', fontFamily: 'monospace' }}>
+                              {canViewNodeMetrics ? (selectedUserNode.faultsIsolated ?? 0) : 'Private'}
+                            </div>
+                            <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
+                              Faults Isolated
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '14px', fontWeight: 900, color: canViewNodeMetrics ? '#10b981' : '#71717a', fontFamily: 'monospace' }}>
+                              {canViewNodeMetrics ? (selectedUserNode.aiScanAccuracy || '0.0%') : 'Private'}
+                            </div>
+                            <div style={{ fontSize: '8px', color: '#a1a1aa', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
+                              AI Accuracy
+                            </div>
+                          </div>
+                        </div>
+
+                        {canViewNodeContact && (selectedUserNode.email || selectedUserNode.phoneNumber) ? (
+                          <div
+                            style={{
+                              padding: '10px',
+                              borderRadius: '8px',
+                              backgroundColor: '#27272a',
+                              border: '1px solid #3f3f46',
+                              fontSize: '10.5px',
+                              color: '#d4d4d8',
+                              fontFamily: 'monospace',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px'
+                            }}
+                          >
+                            <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase' }}>
+                              Public Contact Info
+                            </div>
+                            {selectedUserNode.email ? <div>Email: {selectedUserNode.email}</div> : null}
+                            {selectedUserNode.phoneNumber ? <div>Phone: {selectedUserNode.phoneNumber}</div> : null}
+                          </div>
+                        ) : null}
+
+                        {/* Dossier Executive Summary */}
+                        {selectedUserNode.summary && (
+                          <div
+                            style={{
+                              padding: '10px',
+                              borderRadius: '8px',
+                              backgroundColor: '#27272a',
+                              border: '1px solid #3f3f46',
+                              fontSize: '11px',
+                              color: '#d4d4d8',
+                              fontFamily: 'monospace',
+                              lineHeight: 1.5
+                            }}
+                          >
+                            <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', marginBottom: '4px', textTransform: 'uppercase' }}>
+                              Operator Dossier Summary
+                            </div>
+                            {selectedUserNode.summary}
+                          </div>
+                        )}
+
+                        {/* Peer Endorsements Card on User Node */}
+                        <div
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            backgroundColor: '#27272a',
+                            border: '1px solid #3f3f46',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                              Peer Endorsements
+                            </div>
+                            <span style={{ fontSize: '9px', color: '#a1a1aa', fontFamily: 'monospace' }}>
+                              {(selectedUserNode.name === userName
+                                ? profileComments.filter((pc) => !isFakeEndorsement(pc))
+                                : (peerProfiles[selectedUserNode.name]?.endorsements || []).filter((pc: any) => !isFakeEndorsement(pc))
+                              ).length} Recorded
+                            </span>
+                          </div>
+
+                          {selectedUserNode.name !== userName ? (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '8px 10px',
+                                borderRadius: '6px',
+                                background: '#18181b',
+                                border: '1px solid #3f3f46',
+                                gap: '8px'
+                              }}
+                            >
+                              {isConnectedToUser(selectedUserNode.name, nodeOpId) ? (
+                                <div style={{ fontSize: '10px', color: '#10b981', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                  <UserCheck style={{ width: '12px', height: '12px' }} />
+                                  <span>Connected</span>
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: '10px', color: '#f59e0b', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                  <Lock style={{ width: '12px', height: '12px' }} />
+                                  <span>Connect first</span>
+                                </div>
+                              )}
+
+                              {isConnectedToUser(selectedUserNode.name, nodeOpId) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEndorsementModal(selectedUserNode.name)}
+                                  style={{
+                                    padding: '5px 12px',
+                                    borderRadius: '6px',
+                                    background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                                    border: '1px solid #38bdf8',
+                                    color: '#ffffff',
+                                    fontSize: '10px',
+                                    fontFamily: 'monospace',
+                                    fontWeight: 'bold',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    boxShadow: '0 2px 6px rgba(2, 132, 199, 0.3)'
+                                  }}
+                                >
+                                  <Edit3 style={{ width: '11px', height: '11px' }} />
+                                  <span>Edit Endorsements</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
+                                  style={{
+                                    padding: '5px 12px',
+                                    borderRadius: '6px',
+                                    background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                                    border: 'none',
+                                    color: '#ffffff',
+                                    fontSize: '10px',
+                                    fontFamily: 'monospace',
+                                    fontWeight: 'bold',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    boxShadow: '0 2px 6px rgba(5, 150, 105, 0.3)'
+                                  }}
+                                >
+                                  <UserCheck style={{ width: '11px', height: '11px' }} />
+                                  <span>Connect Node</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: '10px', color: '#a1a1aa', fontFamily: 'monospace', fontStyle: 'italic', padding: '2px 0' }}>
+                              Visiting operators can leave technical endorsements on your public profile here.
+                            </div>
+                          )}
+
+                          {/* Endorsements List */}
+                          {(() => {
+                            const nodeEndorsementsList = selectedUserNode.name === userName
+                              ? profileComments.filter((pc) => !isFakeEndorsement(pc))
+                              : (peerProfiles[selectedUserNode.name]?.endorsements || []).filter((pc: any) => !isFakeEndorsement(pc));
+
+                            if (nodeEndorsementsList.length === 0) {
+                              return (
+                                <div style={{ fontSize: '10px', color: '#a1a1aa', textAlign: 'center', padding: '8px', fontFamily: 'monospace', background: '#18181b', borderRadius: '6px', border: '1px dashed #3f3f46' }}>
+                                  {selectedUserNode.name === userName
+                                    ? 'No endorsements yet. Peer endorsements received will appear here.'
+                                    : `Be the first verified operator to endorse ${selectedUserNode.name}!`}
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '130px', overflowY: 'auto' }}>
+                                {nodeEndorsementsList.map((end: any) => (
+                                  <div
+                                    key={end.id}
+                                    style={{
+                                      padding: '6px 8px',
+                                      borderRadius: '6px',
+                                      background: '#18181b',
+                                      border: '1px solid #3f3f46',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: '3px',
+                                      fontFamily: 'monospace'
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <img
+                                          src={end.avatar || defaultBlankOperatorAvatar}
+                                          alt={end.author}
+                                          style={{
+                                            width: '18px',
+                                            height: '18px',
+                                            borderRadius: '50%',
+                                            objectFit: 'cover',
+                                            border: '1px solid #38bdf8'
+                                          }}
+                                        />
+                                        <span style={{ fontSize: '10px', fontWeight: 'bold', color: '#38bdf8' }}>
+                                          {end.author}
+                                        </span>
+                                        {end.badge ? (
+                                          <span style={{ fontSize: '8px', color: '#c084fc' }}>{sanitizeOperatorHeadline(end.badge)}</span>
+                                        ) : null}
+                                      </div>
+                                      <span style={{ fontSize: '8px', color: '#a1a1aa' }}>{formatRelativeTime(end, nowTick)}</span>
+                                    </div>
+                                    {(end.roleOrTopic || end.responsibility) && (
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px', marginBottom: '2px' }}>
+                                        {end.roleOrTopic && (
+                                          <span style={{ fontSize: '8px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8' }}>
+                                            Role: {end.roleOrTopic}
+                                          </span>
+                                        )}
+                                        {end.responsibility && (
+                                          <span style={{ fontSize: '8px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#34d399' }}>
+                                            Resp: {end.responsibility}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                    <div style={{ fontSize: '10px', color: '#d4d4d8', lineHeight: 1.4 }}>
+                                      {end.comment}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Interactive Action Controls */}
+                    {!isSelfNode && (
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
+                          style={{
+                            flex: 1,
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                            border: 'none',
+                            color: '#ffffff',
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                            fontFamily: 'monospace',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                            cursor: 'pointer',
+                            boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)'
+                          }}
+                        >
+                          <UserCheck style={{ width: '14px', height: '14px' }} />
+                          <span>{isNodeConnected ? 'Connected ✓' : 'Connect Node'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!requireAuthForAction('messages', 'message_peer')) return;
+                            sound.playClick();
+                            setIsProfileModalOpen(false);
+                            openPeerProfile(selectedUserNode.name, nodeOpId, 'message');
+                          }}
+                          style={{
+                            flex: 1,
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            backgroundColor: '#27272a',
+                            border: '1px solid #38bdf8',
+                            color: '#38bdf8',
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                            fontFamily: 'monospace',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <MessageSquare style={{ width: '14px', height: '14px' }} />
+                          <span>Message</span>
+                        </button>
                       </div>
-                    );
-                  })()}
-                </div>
-
-                {/* Interactive Action Controls */}
-                <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playSuccess();
-                      triggerToast(`⚡ Connected node with ${selectedUserNode.name}! Verified link established.`);
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                      border: 'none',
-                      color: '#ffffff',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      fontFamily: 'monospace',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      cursor: 'pointer',
-                      boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)'
-                    }}
-                  >
-                    <UserCheck style={{ width: '14px', height: '14px' }} />
-                    <span>Connect Node</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setIsProfileModalOpen(false);
-                      setActiveTab('messages');
-                      triggerToast(`💬 WhatsApp channel opened for ${selectedUserNode.name}`);
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      backgroundColor: '#27272a',
-                      border: '1px solid #38bdf8',
-                      color: '#38bdf8',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      fontFamily: 'monospace',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <MessageSquare style={{ width: '14px', height: '14px' }} />
-                    <span>Message</span>
-                  </button>
-                </div>
-              </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -27467,6 +28113,14 @@ export function App() {
                         }}
                       />
                       <span
+                        title={
+                          isUserTrulyOnline({
+                            id: selectedPeerProfile.operator_id,
+                            name: selectedPeerProfile.name
+                          })
+                            ? 'Online'
+                            : 'Offline'
+                        }
                         style={{
                           position: 'absolute',
                           bottom: '3px',
@@ -27474,28 +28128,60 @@ export function App() {
                           width: '13px',
                           height: '13px',
                           borderRadius: '50%',
-                          backgroundColor: '#10b981',
+                          backgroundColor: isUserTrulyOnline({
+                            id: selectedPeerProfile.operator_id,
+                            name: selectedPeerProfile.name
+                          })
+                            ? '#10b981'
+                            : '#64748b',
                           border: '2px solid #12141c'
                         }}
                       />
                     </div>
 
-                    <div
-                      style={{
-                        background: 'rgba(56, 189, 248, 0.12)',
-                        border: '1px solid rgba(56, 189, 248, 0.4)',
-                        borderRadius: '8px',
-                        padding: '4px 10px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '5px'
-                      }}
-                    >
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#38bdf8' }} />
-                      <span style={{ fontSize: '9px', color: '#38bdf8', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '0.4px' }}>
-                        {selectedPeerProfile.operator_id ? `NODE: ${selectedPeerProfile.operator_id}` : 'ACTIVE NODE'}
-                      </span>
-                    </div>
+                    {(() => {
+                      const peerOpId = String(selectedPeerProfile.operator_id || '').trim().toUpperCase();
+                      const isPeerOnline = isUserTrulyOnline({ id: peerOpId, name: selectedPeerProfile.name });
+                      const isOwn =
+                        !isGuestMode &&
+                        ((peerOpId && getMyActiveNodeId() === peerOpId) ||
+                          (userName && selectedPeerProfile.name.toLowerCase() === userName.toLowerCase()));
+                      const showNodeId = Boolean(peerOpId) && (isOwn || selectedPeerProfile.isIdPublic !== false);
+                      return (
+                        <div
+                          style={{
+                            background: isPeerOnline ? 'rgba(16, 185, 129, 0.12)' : 'rgba(56, 189, 248, 0.12)',
+                            border: isPeerOnline ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(56, 189, 248, 0.4)',
+                            borderRadius: '8px',
+                            padding: '4px 10px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '5px'
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: '6px',
+                              height: '6px',
+                              borderRadius: '50%',
+                              backgroundColor: isPeerOnline ? '#10b981' : '#64748b'
+                            }}
+                          />
+                          <span
+                            style={{
+                              fontSize: '9px',
+                              color: isPeerOnline ? '#10b981' : '#94a3b8',
+                              fontFamily: 'monospace',
+                              fontWeight: 'bold',
+                              letterSpacing: '0.4px'
+                            }}
+                          >
+                            {showNodeId ? `NODE: ${peerOpId} • ` : ''}
+                            {isPeerOnline ? 'ONLINE' : 'OFFLINE'}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Name, Headline & Location */}
@@ -27515,7 +28201,7 @@ export function App() {
                       </h2>
                     </div>
 
-                    {selectedPeerProfile.badge && (
+                    {sanitizeOperatorHeadline(selectedPeerProfile.badge) ? (
                       <div
                         style={{
                           display: 'inline-block',
@@ -27530,21 +28216,24 @@ export function App() {
                           letterSpacing: '0.5px'
                         }}
                       >
-                        {selectedPeerProfile.badge}
+                        {sanitizeOperatorHeadline(selectedPeerProfile.badge)}
                       </div>
-                    )}
+                    ) : null}
 
-                    {selectedPeerProfile.headline && (
+                    {sanitizeOperatorHeadline(selectedPeerProfile.headline) &&
+                    sanitizeOperatorHeadline(selectedPeerProfile.headline) !== sanitizeOperatorHeadline(selectedPeerProfile.badge) ? (
                       <div style={{ fontSize: '11px', color: '#cbd5e1', fontFamily: 'monospace', marginTop: '6px', lineHeight: 1.4 }}>
-                        {selectedPeerProfile.headline}
+                        {sanitizeOperatorHeadline(selectedPeerProfile.headline)}
                       </div>
-                    )}
+                    ) : null}
 
                     {/* Location */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '6px' }}>
-                      <MapPin style={{ width: '12px', height: '12px', color: '#fb7185' }} />
-                      <span>{selectedPeerProfile.location || 'Benin City, Nigeria'}</span>
-                    </div>
+                    {selectedPeerProfile.location ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '6px' }}>
+                        <MapPin style={{ width: '12px', height: '12px', color: '#fb7185' }} />
+                        <span>{selectedPeerProfile.location}</span>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Pending Incoming Connection Request Banner (if this operator sent us a request) */}
@@ -27663,6 +28352,7 @@ export function App() {
                       type="button"
                       id="peer-profile-tab-message-btn"
                       onClick={() => {
+                        if (!requireAuthForAction('messages', 'message_peer')) return;
                         sound.playClick();
                         setPeerDossierActiveTab('message');
                       }}
@@ -27921,8 +28611,44 @@ export function App() {
                         Open Full Conversation in Messages Tab →
                       </button>
                     </div>
-                  ) : (
+                  ) : (() => {
+                    const peerOpId = String(selectedPeerProfile.operator_id || '').trim().toUpperCase();
+                    const isOwnPeer =
+                      !isGuestMode &&
+                      ((peerOpId && getMyActiveNodeId() === peerOpId) ||
+                        (userName && selectedPeerProfile.name.toLowerCase() === userName.trim().toLowerCase()));
+                    const isPeerLinked = isOwnPeer || isConnectedToUser(selectedPeerProfile.name, peerOpId);
+                    const canViewPeerFull = isOwnPeer || isPeerLinked || selectedPeerProfile.isPublic !== false;
+                    const canViewPeerMetrics = isOwnPeer || (canViewPeerFull && selectedPeerProfile.showInspectionCounts !== false);
+                    const canViewPeerContact = isOwnPeer || (canViewPeerFull && selectedPeerProfile.showContactInfo === true);
+                    const cleanPeerHeadline = sanitizeOperatorHeadline(selectedPeerProfile.headline);
+
+                    return (
                     <>
+                      {!canViewPeerFull ? (
+                        <div
+                          id="peer-profile-private-notice"
+                          style={{
+                            padding: '14px',
+                            borderRadius: '10px',
+                            backgroundColor: '#191c26',
+                            border: '1px solid #334155',
+                            fontSize: '11px',
+                            color: '#cbd5e1',
+                            fontFamily: 'monospace',
+                            lineHeight: 1.55,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px'
+                          }}
+                        >
+                          <Lock style={{ width: '18px', height: '18px', color: '#f59e0b', flexShrink: 0 }} />
+                          <span>
+                            This operator&apos;s profile details are set to private. Connect with {selectedPeerProfile.name} to view their telemetry stats, summary, and deployments.
+                          </span>
+                        </div>
+                      ) : (
+                        <>
                       {/* Industrial Telemetry Metric Bar */}
                       <div
                         style={{
@@ -27937,30 +28663,53 @@ export function App() {
                         }}
                       >
                         <div>
-                          <div style={{ fontSize: '15px', fontWeight: 900, color: '#38bdf8', fontFamily: 'monospace' }}>
-                            {formatNumber(selectedPeerProfile.inspectionsConducted || 0)}
+                          <div style={{ fontSize: '15px', fontWeight: 900, color: canViewPeerMetrics ? '#38bdf8' : '#64748b', fontFamily: 'monospace' }}>
+                            {canViewPeerMetrics ? formatNumber(selectedPeerProfile.inspectionsConducted || 0) : 'Private'}
                           </div>
                           <div style={{ fontSize: '8px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
                             Inspections
                           </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: '15px', fontWeight: 900, color: '#fb7185', fontFamily: 'monospace' }}>
-                            {formatNumber(selectedPeerProfile.faultsIsolated || 0)}
+                          <div style={{ fontSize: '15px', fontWeight: 900, color: canViewPeerMetrics ? '#fb7185' : '#64748b', fontFamily: 'monospace' }}>
+                            {canViewPeerMetrics ? formatNumber(selectedPeerProfile.faultsIsolated || 0) : 'Private'}
                           </div>
                           <div style={{ fontSize: '8px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
                             Faults Isolated
                           </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: '15px', fontWeight: 900, color: '#10b981', fontFamily: 'monospace' }}>
-                            {selectedPeerProfile.aiScanAccuracy || '99.8%'}
+                          <div style={{ fontSize: '15px', fontWeight: 900, color: canViewPeerMetrics ? '#10b981' : '#64748b', fontFamily: 'monospace' }}>
+                            {canViewPeerMetrics ? (selectedPeerProfile.aiScanAccuracy || '0.0%') : 'Private'}
                           </div>
                           <div style={{ fontSize: '8px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '2px', textTransform: 'uppercase' }}>
                             AI Accuracy
                           </div>
                         </div>
                       </div>
+
+                      {canViewPeerContact && (selectedPeerProfile.email || selectedPeerProfile.phoneNumber) ? (
+                        <div
+                          style={{
+                            padding: '12px 14px',
+                            borderRadius: '10px',
+                            backgroundColor: '#191c26',
+                            border: '1px solid #2d3244',
+                            fontSize: '11px',
+                            color: '#cbd5e1',
+                            fontFamily: 'monospace',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '4px'
+                          }}
+                        >
+                          <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            Public Contact Info
+                          </div>
+                          {selectedPeerProfile.email ? <div>Email: {selectedPeerProfile.email}</div> : null}
+                          {selectedPeerProfile.phoneNumber ? <div>Phone: {selectedPeerProfile.phoneNumber}</div> : null}
+                        </div>
+                      ) : null}
 
                       {/* Engineering Bio / Summary */}
                       <div
@@ -27999,9 +28748,9 @@ export function App() {
                           <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                             Deployment Arrangements & Roles
                           </div>
-                          {selectedPeerProfile.headline && (
+                          {cleanPeerHeadline && (
                             <span style={{ fontSize: '9px', color: '#c084fc', fontWeight: 'bold' }}>
-                              {selectedPeerProfile.headline}
+                              {cleanPeerHeadline}
                             </span>
                           )}
                         </div>
@@ -28029,8 +28778,8 @@ export function App() {
                                   border: '1px dashed #2d3244'
                                 }}
                               >
-                                {selectedPeerProfile.headline
-                                  ? `Active Role: ${selectedPeerProfile.headline} (${selectedPeerProfile.location || 'Sector Relay'})`
+                                {cleanPeerHeadline
+                                  ? `Active Role: ${cleanPeerHeadline}${selectedPeerProfile.location ? ` (${selectedPeerProfile.location})` : ''}`
                                   : 'No deployment arrangements listed by this operator yet.'}
                               </div>
                             );
@@ -28068,6 +28817,8 @@ export function App() {
                           );
                         })()}
                       </div>
+                      </>
+                      )}
 
                       {/* Peer Endorsements Card on Public Profile */}
                       <div
@@ -28218,7 +28969,7 @@ export function App() {
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                       <img
-                                        src={end.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400'}
+                                        src={end.avatar || defaultBlankOperatorAvatar}
                                         alt={end.author}
                                         style={{
                                           width: '20px',
@@ -28232,7 +28983,7 @@ export function App() {
                                         {end.author}
                                       </span>
                                       {end.badge ? (
-                                        <span style={{ fontSize: '8px', color: '#c084fc' }}>{end.badge}</span>
+                                        <span style={{ fontSize: '8px', color: '#c084fc' }}>{sanitizeOperatorHeadline(end.badge)}</span>
                                       ) : null}
                                     </div>
                                     <span style={{ fontSize: '8px', color: '#94a3b8' }}>{formatRelativeTime(end, nowTick)}</span>
@@ -28263,9 +29014,13 @@ export function App() {
 
                       {/* Connect Node Link Action Button */}
                       {(() => {
-                        const peerOpId = String(selectedPeerProfile.operator_id || '').trim().toUpperCase();
+                        const isOwnPeer =
+                          !isGuestMode &&
+                          ((peerOpId && getMyActiveNodeId() === peerOpId) ||
+                            (userName && selectedPeerProfile.name.toLowerCase() === userName.trim().toLowerCase()));
+                        if (isOwnPeer) return null;
                         const isAlreadyLinkedOrSent =
-                          isConnectedToUser(selectedPeerProfile.name) ||
+                          isConnectedToUser(selectedPeerProfile.name, peerOpId) ||
                           sentLinkRequests.includes(selectedPeerProfile.name) ||
                           (peerOpId ? sentLinkRequests.includes(peerOpId) : false);
                         return (
@@ -28297,7 +29052,7 @@ export function App() {
                               marginTop: '4px'
                             }}
                           >
-                            {isConnectedToUser(selectedPeerProfile.name) ? (
+                            {isConnectedToUser(selectedPeerProfile.name, peerOpId) ? (
                               <>
                                 <CheckCheck style={{ width: '14px', height: '14px', color: '#10b981' }} />
                                 <span>Connected Operator ✓</span>
@@ -28317,7 +29072,8 @@ export function App() {
                         );
                       })()}
                     </>
-                  )}
+                    );
+                  })()}
 
                   {/* Clean Silver Button: Close Profile */}
                   <button
@@ -29114,7 +29870,8 @@ export function App() {
                 src={lightboxImage.url}
                 alt={lightboxImage.title || 'Full view'}
                 style={{
-                  width: '100%',
+                  width: 'auto',
+                  maxWidth: '100%',
                   maxHeight: '76vh',
                   objectFit: 'contain',
                   display: 'block'
@@ -29267,7 +30024,7 @@ export function App() {
           }}
         />
 
-        {/* Floating Quick-Post Action Button on Bottom-Left for mobile scrolling */}
+        {/* Floating Quick-Post Action Button on Bottom-Right for mobile scrolling */}
         {activeTab === 'feed' && showFloatingPostBtn && (
           <button
             type="button"
@@ -29291,7 +30048,7 @@ export function App() {
             style={{
               position: 'fixed',
               bottom: '24px',
-              left: 'max(16px, calc(50vw - 230px))',
+              right: 'max(16px, calc(50vw - 230px))',
               width: '48px',
               height: '48px',
               borderRadius: '50%',

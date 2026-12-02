@@ -189,6 +189,7 @@ export const API_ENDPOINTS = {
   ACCOUNT_CHANGE_EMAIL_CONFIRM: () => `${getBackendBaseUrl()}/api/account/change-email/confirm`,
   ACCOUNT_CHANGE_PASSWORD: () => `${getBackendBaseUrl()}/api/account/change-password`,
   POSTS: () => `${getBackendBaseUrl()}/api/posts`,
+  FEED_POSTS: () => `${getBackendBaseUrl()}/api/feed/posts`,
   POST_BY_ID: (postId: string | number) => `${getBackendBaseUrl()}/api/posts/${encodeURIComponent(String(postId))}`,
   POST_REPOST: (postId: string | number) => `${getBackendBaseUrl()}/api/posts/${encodeURIComponent(String(postId))}/repost`,
   POST_LIKE: (postId: string | number) => `${getBackendBaseUrl()}/api/posts/${encodeURIComponent(String(postId))}/like`,
