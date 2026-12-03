@@ -942,6 +942,7 @@ interface Contact {
   avatar?: string;
   isBlocked?: boolean;
   isSimulatedOffline?: boolean;
+  lastActivityAt?: number;
 }
 
 function safeSaveContactsToLocalStorage(contactList: Contact[]): void {
@@ -6058,10 +6059,9 @@ export function App() {
     if (!contactId) return;
     setContacts((prev) => {
       const idx = prev.findIndex((c) => c.id === contactId);
-      if (idx <= 0) return prev;
-      const target = prev[idx];
-      const remaining = prev.filter((_, i) => i !== idx);
-      const updated = [target, ...remaining];
+      if (idx < 0) return prev;
+      const target = { ...prev[idx], lastActivityAt: Date.now() };
+      const updated = [target, ...prev.filter((_, i) => i !== idx)];
       safeSaveContactsToLocalStorage(updated);
       return updated;
     });
@@ -12082,13 +12082,16 @@ export function App() {
 
   const handleDeleteSingleChatMessage = (msgId: string) => {
     sound.playClick();
+    const affected = chatMessages.find((m) => m.id === msgId);
     setChatMessages((prev) => prev.filter((m) => m.id !== msgId));
+    if (affected?.contactId) moveContactToTop(affected.contactId);
     triggerToast('🗑️ Message deleted from chat.');
   };
 
   const handleClearConversationMessages = (contactId: string, contactName: string) => {
     sound.playClick();
     setChatMessages((prev) => prev.filter((m) => m.contactId !== contactId));
+    moveContactToTop(contactId);
     triggerToast(`🧹 Cleared all chat messages with ${contactName}.`);
   };
 
@@ -18708,8 +18711,8 @@ export function App() {
                         .slice()
                         .sort((a, b) => {
                           const list = isGuestMode ? guestQorvexMessages : chatMessages;
-                          const timeA = getContactLatestMessageTimestamp(a.id, list);
-                          const timeB = getContactLatestMessageTimestamp(b.id, list);
+                          const timeA = Math.max(Number(a.lastActivityAt) || 0, getContactLatestMessageTimestamp(a.id, list));
+                          const timeB = Math.max(Number(b.lastActivityAt) || 0, getContactLatestMessageTimestamp(b.id, list));
                           if (timeB !== timeA) return timeB - timeA;
                           return 0;
                         })
