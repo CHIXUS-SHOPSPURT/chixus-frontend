@@ -1528,6 +1528,12 @@ export function App() {
     return () => clearInterval(timer);
   }, [regCodeResendSeconds]);
 
+
+
+  // WhatsApp-Style Automatic Country Code & Node Suffix Detection Hooks
+  const [regCountryPrefix, setRegCountryPrefix] = useState<string>('+234');
+  const [detectedRegion, setDetectedRegion] = useState<RegionalEntry>(REGIONAL_DICTIONARY[0]);
+
   // Recover non-secret registration progress after Android discards/reloads a background tab.
   // Passwords and one-time verification codes are deliberately never stored here.
   const [registrationDraftHydrated, setRegistrationDraftHydrated] = useState(false);
@@ -1585,10 +1591,6 @@ export function App() {
     selectedRegion,
     regStep
   ]);
-
-  // WhatsApp-Style Automatic Country Code & Node Suffix Detection Hooks
-  const [regCountryPrefix, setRegCountryPrefix] = useState<string>('+234');
-  const [detectedRegion, setDetectedRegion] = useState<RegionalEntry>(REGIONAL_DICTIONARY[0]);
 
   // Local tracking state for registration form errors (bold red input signals & helper messages)
   const [regFormErrors, setRegFormErrors] = useState<{
