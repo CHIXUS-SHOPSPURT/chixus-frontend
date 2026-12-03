@@ -755,6 +755,57 @@ function compressImageDataUrl(dataUrl: string, maxDim = 420, quality = 0.72): Pr
   });
 }
 
+ // Decode directly from a temporary object URL to avoid first creating a large base64 copy
+ // of a phone camera photo in memory. Return a resized JPEG for lower-memory Android devices.
+function compressImageFile(file: File, maxDim = 640, quality = 0.8): Promise<string> {
+  return new Promise((resolve) => {
+    if (!file || !file.type.startsWith('image/')) {
+      resolve('');
+      return;
+    }
+    let objectUrl = '';
+    const release = () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = '';
+    };
+    try {
+      objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const width = img.naturalWidth || img.width || 1;
+          const height = img.naturalHeight || img.height || 1;
+          const scale = Math.min(1, maxDim / Math.max(width, height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          const context = canvas.getContext('2d');
+          if (!context) {
+            release();
+            resolve('');
+            return;
+          }
+          context.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          release();
+          resolve(compressed);
+        } catch {
+          release();
+          resolve('');
+        }
+      };
+      img.onerror = () => {
+        release();
+        resolve('');
+      };
+      img.src = objectUrl;
+    } catch {
+      release();
+      resolve('');
+    }
+  });
+}
+
 function shrinkOversizedBase64InValue(key: string, rawValue: string): string {
   if (!rawValue || rawValue.length < 65000) return rawValue;
   // Never trim, truncate, or strip attachments from chat messages - all user messages and attachments must be preserved permanently
@@ -12117,10 +12168,11 @@ export function App() {
   const handleDirectAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const rawResult = reader.result as string;
-        const result = await compressImageDataUrl(rawResult, 640, 0.88);
+      void compressImageFile(file, 640, 0.82).then(async (result) => {
+        if (!result) {
+          triggerToast('Could not process this profile photo. Try a JPG or PNG image.');
+          return;
+        }
         const myNodeId = getMyActiveNodeId();
         setAvatarUrl(result);
         setEditAvatarPreview(result);
@@ -12161,8 +12213,7 @@ export function App() {
         });
         sound.playSuccess();
         triggerToast('📷 Profile photo updated and synchronized across all accounts & posts!');
-      };
-      reader.readAsDataURL(file);
+      });
     }
   };
 
@@ -14827,12 +14878,13 @@ export function App() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            const reader = new FileReader();
-            reader.onload = async () => {
-              const compressed = await compressImageDataUrl(reader.result as string, 640, 0.72);
-              setChatImageAttachment(compressed);
-            };
-            reader.readAsDataURL(file);
+            void compressImageFile(file, 640, 0.72).then((compressed) => {
+              if (compressed) {
+                setChatImageAttachment(compressed);
+              } else {
+                triggerToast('Could not process this image in the browser. Try a JPG or PNG image.');
+              }
+            });
           }
           e.target.value = '';
         }}
