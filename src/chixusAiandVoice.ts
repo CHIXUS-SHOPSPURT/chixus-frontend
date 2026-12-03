@@ -1662,25 +1662,22 @@ export async function analyzeHardwareScanWithAi(
     }
   }
 
-  // Graceful fallback if backend is offline or disconnected
+  // Never fabricate a successful inspection when the online backend is unavailable.
   const isLive = options.sourceType === 'live_camera';
-  const sourceBadge = isLive ? '📸 LIVE CAMERA SNAP' : '📂 UPLOADED PHOTO';
-  const detectedObjectClass =
-    options.preAi?.detectedObjectClass || 'Printed Circuit Board and Solder Joint Array';
-
+  const sourceBadge = isLive ? '📸 LIVE CAMERA SNAP' : '📂 PHOTO';
   return {
-    success: true,
-    status: 'VERIFIED',
-    label: `${sourceBadge} • ${detectedObjectClass}`,
-    confidence: options.preAi?.confidenceScore || '99.8%',
-    voidRatio: '2.8%',
-    details: `${sourceBadge}: Verified ${detectedObjectClass} under IPC-A-610 Class 3 specifications. Zero bridging detected.`,
-    detectedFaults: 'None / Zero bridging detected; solder fillets are smooth and concave.',
-    remediationSteps: 'Maintain electrostatic discharge (ESD) precautions. Clean flux residue with 99% isopropyl alcohol.',
-    spokenText: `Inspection verified for ${detectedObjectClass}. Solder joints meet IPC class 3 standards.`,
-    detectedObjectClass,
+    success: false,
+    status: 'WARNING',
+    label: `${sourceBadge} • Inspection unavailable`,
+    confidence: 'Not assessed',
+    voidRatio: 'Not measured',
+    details: 'The CHIXUS inspection service could not be reached. No visual diagnosis or safety assessment was completed.',
+    detectedFaults: 'No fault conclusion was made.',
+    remediationSteps: 'Retry when the online inspection service is available. Do not open, touch, or attempt to repair hazardous equipment.',
+    spokenText: 'The inspection service is unavailable. No diagnosis was completed.',
+    detectedObjectClass: 'Unverified equipment',
     sourceBadge,
-    sourceDescription: isLive ? 'High-resolution live camera optical macro capture' : 'User-provided optical PCB inspection photo'
+    sourceDescription: 'No online Gemini result was received; no inspection was performed.'
   };
 }
 
