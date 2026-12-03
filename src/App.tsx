@@ -3370,12 +3370,14 @@ export function App() {
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
       return trimmed;
     }
-    if (trimmed.length <= 28000) return trimmed;
-    const step1 = await compressImageDataUrl(trimmed, 360, 0.84).catch(() => trimmed);
-    if (step1.length <= 28000) return step1;
-    const step2 = await compressImageDataUrl(trimmed, 240, 0.78).catch(() => step1);
-    if (step2.length <= 28000) return step2;
-    return await compressImageDataUrl(trimmed, 160, 0.72).catch(() => step2);
+    // Keep enough source pixels for a crisp profile image on modern phone screens.
+    // Never reduce an operator portrait to the old 160px thumbnail.
+    if (trimmed.length <= 80000) return trimmed;
+    const step1 = await compressImageDataUrl(trimmed, 512, 0.90).catch(() => trimmed);
+    if (step1.length <= 80000) return step1;
+    const step2 = await compressImageDataUrl(trimmed, 420, 0.86).catch(() => step1);
+    if (step2.length <= 80000) return step2;
+    return await compressImageDataUrl(trimmed, 320, 0.82).catch(() => step2);
   };
 
   // Helper to detect and strip unwanted auto-generated peer replies in normal human operator chats
@@ -6804,6 +6806,58 @@ export function App() {
   const [peerEndorsementInput, setPeerEndorsementInput] = useState<string>('');
   const [peerModalActiveTab, setPeerModalActiveTab] = useState<'dossier' | 'message'>('dossier');
   const [peerModalQuickMsgText, setPeerModalQuickMsgText] = useState<string>('');
+
+  // Keep Android/PWA hardware Back inside CHIXUS while a dossier, modal, drawer,
+  // chat panel, or non-home tab is active instead of closing the installed app.
+  const androidBackStateRef = useRef({
+    onboardStage,
+    activeTab,
+    isDossierDrawerOpen,
+    isProfileModalOpen,
+    isPeerProfileModalOpen,
+    isSettingsDrawerOpen,
+    isHelpCenterDrawerOpen,
+    isChatOpen
+  });
+  androidBackStateRef.current = {
+    onboardStage,
+    activeTab,
+    isDossierDrawerOpen,
+    isProfileModalOpen,
+    isPeerProfileModalOpen,
+    isSettingsDrawerOpen,
+    isHelpCenterDrawerOpen,
+    isChatOpen
+  };
+
+  useEffect(() => {
+    if (onboardStage !== 'main_app') return;
+    const pushBackGuard = () => {
+      window.history.pushState({ chixusBackGuard: true }, '', window.location.href);
+    };
+    pushBackGuard();
+
+    const handleHardwareBack = () => {
+      const state = androidBackStateRef.current;
+      if (state.onboardStage !== 'main_app') return;
+      let handled = true;
+
+      if (state.isDossierDrawerOpen) setIsDossierDrawerOpen(false);
+      else if (state.isProfileModalOpen) setIsProfileModalOpen(false);
+      else if (state.isPeerProfileModalOpen) setIsPeerProfileModalOpen(false);
+      else if (state.isSettingsDrawerOpen) setIsSettingsDrawerOpen(false);
+      else if (state.isHelpCenterDrawerOpen) setIsHelpCenterDrawerOpen(false);
+      else if (state.isChatOpen) setIsChatOpen(false);
+      else if (state.activeTab !== 'feed') setActiveTab('feed');
+      else handled = false;
+
+      // Re-arm only when Back was consumed by an in-app destination.
+      if (handled) pushBackGuard();
+    };
+
+    window.addEventListener('popstate', handleHardwareBack);
+    return () => window.removeEventListener('popstate', handleHardwareBack);
+  }, [onboardStage]);
 
   // Structured Endorsement Modal State
   const [isEndorsementModalOpen, setIsEndorsementModalOpen] = useState<boolean>(false);
