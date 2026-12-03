@@ -33,7 +33,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
   onSyncFailed,
   onNetworkSync,
   minDurationMs = 2100,
-  maxDurationMs = 45000,
+  maxDurationMs = 130000,
 }) => {
   const [progress, setProgress] = useState(0);
   const [syncPhaseLabel, setSyncPhaseLabel] = useState('Connecting');
@@ -149,22 +149,28 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
         }, 4000);
 
         if (onNetworkSyncRef.current) {
-          const result = await Promise.race([
-            onNetworkSyncRef.current(),
-            new Promise<NetworkSyncResult>((resolve) =>
-              setTimeout(
-                () =>
-                  resolve({
-                    ok: false,
-                    category: 'unreachable',
-                    reason:
-                      'Cloud synchronization timed out because the server is still waking up or unreachable. Please check your connection and try again.',
-                  }),
-                42000
-              )
-            ),
-          ]);
-          clearTimeout(wakeHintTimer);
+          let syncTimeout: ReturnType<typeof setTimeout> | null = null;
+          let result: NetworkSyncResult;
+          try {
+            result = await Promise.race([
+              onNetworkSyncRef.current(),
+              new Promise<NetworkSyncResult>((resolve) => {
+                syncTimeout = setTimeout(
+                  () =>
+                    resolve({
+                      ok: false,
+                      category: 'unreachable',
+                      reason:
+                        'CHIXUS Cloud did not respond after an extended wake-up period. This may be a sleeping server or an unstable connection. Please retry shortly.',
+                    }),
+                  120000
+                );
+              }),
+            ]);
+          } finally {
+            if (syncTimeout) clearTimeout(syncTimeout);
+            clearTimeout(wakeHintTimer);
+          }
 
           if (result === false) {
             syncOutcome = {
