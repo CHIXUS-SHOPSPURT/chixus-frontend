@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import packageInfo from '../package.json';
 import localforage from 'localforage';
 import { trackPageView } from './analytics';
 import {
@@ -1696,6 +1697,20 @@ export function App() {
   // Progressive Web App (PWA) Cache Cleaner & Service Worker Registration v5.0.0
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
   const [isInstallable, setIsInstallable] = useState<boolean>(false);
+  const [availableAppVersion, setAvailableAppVersion] = useState<string | null>(null);
+  const currentAppVersion = String(packageInfo.version || '0.0.0');
+
+  const applyAvailableAppUpdate = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration('/');
+        if (registration) await registration.update();
+      }
+    } catch (error) {
+      console.warn('[CHIXUS update] Service worker refresh failed:', error);
+    }
+    window.location.reload();
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1750,6 +1765,31 @@ export function App() {
       triggerToast('Tap Chrome menu (⋮) -> "Install app" or "Add to Home screen".');
     }
   };
+
+  // Check deployed release version generated from package.json during each build.
+  useEffect(() => {
+    let active = true;
+    const checkRelease = async () => {
+      try {
+        const response = await fetch(`/version.json?check=${Date.now()}`, { cache: 'no-store' });
+        if (!response.ok) return;
+        const release = await response.json();
+        const latest = String(release?.version || '').trim();
+        if (active && latest && latest !== currentAppVersion) setAvailableAppVersion(latest);
+      } catch {
+        // The app remains usable if the release manifest is temporarily unavailable.
+      }
+    };
+    void checkRelease();
+    const timer = window.setInterval(checkRelease, 60000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void checkRelease(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentAppVersion]);
 
   // 60-second Resend Code Cooldown Timer
   useEffect(() => {
@@ -7381,6 +7421,19 @@ export function App() {
       sound.playError();
       setNodeSearchLoading(false);
       setNodeSearchError('Enter a CHIXUS ID, phone number, or email to search.');
+      return;
+    }
+
+    if (query.toUpperCase() === 'CHI-AI01-BOT') {
+      setNodeSearchResult({
+        name: 'Qorvex', username: 'CHI-AI01-BOT', operator_id: 'CHI-AI01-BOT', operator_key: 'CHI-AI01-BOT',
+        location: 'CHIXUS AI System', headline: 'CHIXUS Intelligent AI Assistant', role: 'CHIXUS Intelligent AI Assistant',
+        avatar: CHIXUS_AI_BOT_AVATAR, avatar_url: CHIXUS_AI_BOT_AVATAR, inspections: 0, faults: 0, accuracy: '—',
+        isPublic: true, showContactInfo: false, showInspectionCounts: false, isIdPublic: true
+      });
+      setNodeSearchError(null);
+      setNodeSearchLoading(false);
+      sound.playSuccess();
       return;
     }
 
@@ -15101,10 +15154,11 @@ export function App() {
                 id="desktop-rail-avatar-btn"
                 onClick={() => {
                   sound.playClick();
+                  if (availableAppVersion) { void applyAvailableAppUpdate(); return; }
                   if (!requireAuthForAction(activeTab, 'open_profile')) return;
                   setIsDossierDrawerOpen(true);
                 }}
-                title="Open Operator Profile Dossier"
+                title={availableAppVersion ? `Update available: CHIXUS v${availableAppVersion}` : "Open Operator Profile Dossier"}
                 className="group relative h-[72px] w-[72px] rounded-full border-2 border-slate-600/80 p-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:border-sky-400/80 transition-all cursor-pointer overflow-hidden"
               >
                 <img
@@ -15113,6 +15167,9 @@ export function App() {
                   className="h-full w-full rounded-full object-cover transition-transform duration-300 group-hover:scale-105"
                   referrerPolicy="no-referrer"
                 />
+                {availableAppVersion && (
+                  <span className="absolute -right-1 -top-1 z-20 rounded-full border border-amber-300 bg-amber-500 px-2 py-1 text-[9px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>
+                )}
               </button>
             </div>
 
