@@ -1778,6 +1778,15 @@ export async function generateSmartChixusAiReply(
     // Fallback to comprehensive engine if server routes are unreachable/offline
   }
 
+  // Do not fabricate image, audio, or document understanding with the local text-only fallback.
+  if (imageAttachment || audioAttachment || fileAttachment) {
+    return audioAttachment
+      ? 'I could not access or process this voice note right now. Please try sending it again, or share a text transcript.'
+      : imageAttachment
+      ? 'I could not access or process this image right now. Please try sending it again in a supported image format.'
+      : 'I could not read this file right now. Please try a supported PDF, DOCX, PPTX, XLSX, TXT, CSV, or Markdown file.';
+  }
+
   return cleanAiMessageText(
     generateChixusAiResponse(cleanInput, operatorName, operatorId, true, appContext, preDetectedImage, fileAttachment)
   );
