@@ -1348,8 +1348,8 @@ export async function generatePostEducationFromAi(
             targetPost: post,
             prompt: `Read and educate me on this post by ${post.author}: "${post.content}"`,
             message: `Read and educate me on this post by ${post.author}: "${post.content}"`,
-            operatorName,
-            operatorId,
+            operatorName: appContext?.currentUser?.name,
+            operatorId: appContext?.currentUser?.operatorId,
             appContext
           }),
           signal: controller.signal
@@ -1737,8 +1737,8 @@ export async function generateSmartChixusAiReply(
           body: JSON.stringify({
             message: effectivePrompt,
             prompt: effectivePrompt,
-            operatorName,
-            operatorId,
+            operatorName: appContext?.currentUser?.name,
+            operatorId: appContext?.currentUser?.operatorId,
             recentMessages: (recentMessages || []).slice(-10),
             appContext,
             imageAttachment: imageAttachment || undefined,
