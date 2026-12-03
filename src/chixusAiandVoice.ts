@@ -1688,7 +1688,16 @@ export async function generateSmartChixusAiReply(
   rawQuestion: string,
   operatorName?: string,
   operatorId?: string,
-  recentMessages?: Array<{ sender: 'me' | 'them'; text: string; fileName?: string; fileContent?: string }>,
+  recentMessages?: Array<{
+    sender: 'me' | 'them';
+    text: string;
+    fileName?: string;
+    fileContent?: string;
+    audioTranscript?: string;
+    imageAttachment?: string;
+    audioAttachment?: string;
+    fileAttachment?: ChixusFileAttachment | null;
+  }>,
   appContext?: ChixusLiveAppContext,
   imageAttachment?: string | null,
   fileAttachment?: ChixusFileAttachment | null,
