@@ -7643,7 +7643,7 @@ export function App() {
           id: senderId ? `c-${senderId}` : updated[existingIdx].id,
           name: req.name || updated[existingIdx].name,
           role: sanitizeOperatorHeadline(req.role) || sanitizeOperatorHeadline(updated[existingIdx].role) || '',
-          status: 'Offline',
+          status: '',
           avatar: pickBestAvatar(req.avatar, updated[existingIdx].avatar) || defaultBlankOperatorAvatar
         };
         return deduplicateContactsList(updated);
@@ -7653,7 +7653,7 @@ export function App() {
           id: targetContactId,
           name: req.name,
           role: sanitizeOperatorHeadline(req.role) || '',
-          status: 'Offline',
+          status: '',
           avatar: req.avatar || defaultBlankOperatorAvatar
         },
         ...prev
@@ -7858,7 +7858,7 @@ export function App() {
         id: contactId,
         name: targetName,
         role: sanitizeOperatorHeadline(targetRole) || '',
-        status: 'Offline',
+        status: '',
         avatar: targetAvatar || defaultBlankOperatorAvatar
       };
       setContacts((prev) => deduplicateContactsList([newContact, ...prev]));
@@ -8215,7 +8215,7 @@ export function App() {
                   id: targetContactId,
                   name: peerName,
                   role: isMeSender ? '' : sanitizeOperatorHeadline(acc.from_role),
-                  status: 'Offline',
+                  status: '',
                   avatar: peerLiveAv
                 },
                 ...prev
@@ -8549,7 +8549,7 @@ export function App() {
                   id: cId,
                   name: senderName,
                   role: '',
-                  status: 'Offline',
+                  status: '',
                   avatar: senderAv
                 },
                 ...prev
@@ -8563,6 +8563,8 @@ export function App() {
               sound.playScan();
               triggerToast(`💬 New Direct Message from ${senderName}`, { kind: 'direct_message' });
             }
+
+            moveContactToTop(cId);
 
             setChatMessages((prev) => {
               const existingIdx = prev.findIndex((msg) => msg.id === dmIdStr);
@@ -8909,7 +8911,7 @@ export function App() {
             id: newContactId,
             name: peer.name,
             role: sanitizeOperatorHeadline(peer.badge || peer.headline),
-            status: 'Offline',
+            status: '',
             avatar: peer.avatar || defaultBlankOperatorAvatar
           },
           ...prev
@@ -9858,7 +9860,7 @@ export function App() {
         id: contactId,
         name: recipientName,
         role: recipientRole,
-        status: 'Offline',
+        status: '',
         avatar: recipientAvatar
       };
       setContacts((prev) => [newContact, ...prev]);
@@ -23461,7 +23463,7 @@ export function App() {
                                 id: conversationContactId,
                                 name: senderName,
                                 role: '',
-                                status: 'Offline',
+                                status: '',
                                 avatar: n.senderAvatar || defaultBlankOperatorAvatar
                               }, ...prev]));
                             }
