@@ -6931,6 +6931,7 @@ export function App() {
           suppressTabHistoryPushRef.current = true;
           setActiveTab(previousTab as typeof activeTab);
         } else if (state.activeTab !== 'feed') {
+          suppressTabHistoryPushRef.current = true;
           setActiveTab('feed');
         } else {
           handled = false;
