@@ -11916,7 +11916,23 @@ export function App() {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
+        // Select a recording format the current Android/browser actually supports.
+        // The recorder's real MIME type is preserved all the way into the data URL
+        // so the backend never receives WebM bytes falsely labelled as another format.
+        const preferredAudioMimeTypes = [
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/mp4;codecs=mp4a.40.2',
+          'audio/mp4',
+          'audio/ogg;codecs=opus',
+          'audio/ogg'
+        ];
+        const supportedAudioMimeType = typeof MediaRecorder.isTypeSupported === 'function'
+          ? preferredAudioMimeTypes.find((mime) => MediaRecorder.isTypeSupported(mime))
+          : undefined;
+        const recorder = supportedAudioMimeType
+          ? new MediaRecorder(stream, { mimeType: supportedAudioMimeType })
+          : new MediaRecorder(stream);
         mediaRecorderRef.current = recorder;
 
         recorder.ondataavailable = (ev) => {
@@ -11968,12 +11984,34 @@ export function App() {
         rec.onstop = () => {
           rec.stream?.getTracks().forEach((t) => t.stop());
           if (audioChunksRef.current.length > 0) {
-            const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+            const actualMimeType = String(
+              rec.mimeType || audioChunksRef.current.find((chunk) => chunk.type)?.type || ''
+            ).split(';')[0].trim().toLowerCase();
+            if (!actualMimeType.startsWith('audio/')) {
+              setChatVoiceNoteAttachment(null);
+              resolve(null);
+              return;
+            }
+            const blob = new Blob(audioChunksRef.current, { type: actualMimeType });
+            if (!blob.size) {
+              setChatVoiceNoteAttachment(null);
+              resolve(null);
+              return;
+            }
             const reader = new FileReader();
             reader.onloadend = () => {
               const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+              if (!dataUrl || !dataUrl.startsWith('data:audio/') || !dataUrl.includes(';base64,')) {
+                setChatVoiceNoteAttachment(null);
+                resolve(null);
+                return;
+              }
               setChatVoiceNoteAttachment(dataUrl);
               resolve(dataUrl);
+            };
+            reader.onerror = () => {
+              setChatVoiceNoteAttachment(null);
+              resolve(null);
             };
             reader.readAsDataURL(blob);
           } else {
