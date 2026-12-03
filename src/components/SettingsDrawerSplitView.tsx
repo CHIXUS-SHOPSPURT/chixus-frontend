@@ -135,6 +135,13 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   const settingsSubpageHistoryActiveRef = useRef(false);
   const skipSettingsSubpagePopRef = useRef(false);
 
+  useEffect(() => {
+    if (!isOpen) {
+      settingsSubpageHistoryActiveRef.current = false;
+      skipSettingsSubpagePopRef.current = false;
+    }
+  }, [isOpen]);
+
   // On Android, Back should leave a mobile Settings subpage before it closes
   // the entire Settings drawer or navigates to the previous CHIXUS screen.
   useEffect(() => {
