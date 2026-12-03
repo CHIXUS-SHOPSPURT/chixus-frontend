@@ -1915,26 +1915,70 @@ export function App() {
       .toUpperCase();
 
     try {
-      const healthController = new AbortController();
-      const healthTimeout = window.setTimeout(() => healthController.abort(), 40000);
-      const healthRes = await fetch(API_ENDPOINTS.HEALTH(), {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        signal: healthController.signal
-      }).finally(() => window.clearTimeout(healthTimeout));
+      // Render free instances can sleep. Give the backend time to wake instead
+      // of treating its first slow response as a lost phone connection.
+      let healthRes: Response | null = null;
+      let healthJson: any = null;
+      let lastHealthError: unknown = null;
+      const healthAttempts = 3;
+
+      for (let attempt = 1; attempt <= healthAttempts; attempt += 1) {
+        const healthController = new AbortController();
+        const healthTimeout = window.setTimeout(() => healthController.abort(), 35000);
+        try {
+          const candidate = await fetch(API_ENDPOINTS.HEALTH(), {
+            method: 'GET',
+            credentials: 'include',
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+            signal: healthController.signal
+          });
+          const contentType = candidate.headers?.get?.('content-type') || '';
+          if (!contentType.toLowerCase().includes('text/html')) {
+            const candidateJson = await candidate.json().catch(() => null);
+            const candidateStatus = String(candidateJson?.status || '').toLowerCase();
+            const isTemporaryWakeResponse =
+              candidate.status >= 500 ||
+              candidate.status === 408 ||
+              candidate.status === 429 ||
+              candidateStatus === 'maintenance' ||
+              candidateStatus === 'unavailable';
+
+            if (!isTemporaryWakeResponse || attempt === healthAttempts) {
+              healthRes = candidate;
+              healthJson = candidateJson;
+              break;
+            }
+          } else if (attempt === healthAttempts) {
+            healthRes = candidate;
+            break;
+          }
+        } catch (error) {
+          lastHealthError = error;
+          if (attempt === healthAttempts) throw error;
+        } finally {
+          window.clearTimeout(healthTimeout);
+        }
+
+        if (attempt < healthAttempts) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
+      }
+
+      if (!healthRes) {
+        throw lastHealthError || new Error('CHIXUS Cloud did not respond after wake-up retries.');
+      }
+
       const contentType = healthRes.headers?.get?.('content-type') || '';
       if (contentType.toLowerCase().includes('text/html')) {
         return {
           ok: false,
           category: 'unreachable',
           reason:
-            'CHIXUS Cloud server gateway is currently unreachable. Please check your connection or try again shortly.'
+            'CHIXUS Cloud is taking too long to wake or its server gateway is unavailable. Please retry in a moment.'
         };
       }
 
-      const healthJson = await healthRes.json().catch(() => null);
       const backendStatus = String(healthJson?.status || '').toLowerCase();
       if (
         !healthRes.ok ||
@@ -1960,12 +2004,15 @@ export function App() {
         };
       }
 
+      const postsController = new AbortController();
+      const postsTimeout = window.setTimeout(() => postsController.abort(), 20000);
       const postsRes = await fetch(`${base}/api/posts`, {
         method: 'GET',
         credentials: 'include',
         headers: getAuthHeaders({ Accept: 'application/json' }),
-        cache: 'no-store'
-      });
+        cache: 'no-store',
+        signal: postsController.signal
+      }).finally(() => window.clearTimeout(postsTimeout));
       if (!postsRes.ok) {
         const postsErr = await postsRes.json().catch(() => null);
         const rawPostReason =
