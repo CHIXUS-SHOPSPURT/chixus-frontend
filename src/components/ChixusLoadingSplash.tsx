@@ -33,7 +33,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
   onSyncFailed,
   onNetworkSync,
   minDurationMs = 2100,
-  maxDurationMs = 130000,
+  maxDurationMs = 150000,
 }) => {
   const [progress, setProgress] = useState(0);
   const [syncPhaseLabel, setSyncPhaseLabel] = useState('Connecting');
@@ -163,7 +163,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
                       reason:
                         'CHIXUS Cloud did not respond after an extended wake-up period. This may be a sleeping server or an unstable connection. Please retry shortly.',
                     }),
-                  120000
+                  140000
                 );
               }),
             ]);
