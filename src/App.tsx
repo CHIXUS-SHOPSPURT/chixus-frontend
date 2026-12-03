@@ -6807,8 +6807,28 @@ export function App() {
   const [peerModalActiveTab, setPeerModalActiveTab] = useState<'dossier' | 'message'>('dossier');
   const [peerModalQuickMsgText, setPeerModalQuickMsgText] = useState<string>('');
 
-  // Keep Android/PWA hardware Back inside CHIXUS while a dossier, modal, drawer,
-  // chat panel, or non-home tab is active instead of closing the installed app.
+  // Track the actual tab route sequence so Android Back returns to the
+  // screen the operator visited immediately before the current tab.
+  const tabNavigationStackRef = useRef<string[]>([]);
+  const suppressTabHistoryPushRef = useRef(false);
+  const lastTrackedTabRef = useRef(activeTab);
+
+  useEffect(() => {
+    if (lastTrackedTabRef.current === activeTab) return;
+    const previousTab = lastTrackedTabRef.current;
+    lastTrackedTabRef.current = activeTab;
+    if (suppressTabHistoryPushRef.current) {
+      suppressTabHistoryPushRef.current = false;
+      return;
+    }
+    tabNavigationStackRef.current.push(previousTab);
+    if (tabNavigationStackRef.current.length > 40) {
+      tabNavigationStackRef.current = tabNavigationStackRef.current.slice(-40);
+    }
+  }, [activeTab]);
+
+  // Keep Android/PWA hardware Back inside CHIXUS and close the topmost
+  // destination first. Tabs use their real visit history, never a forced Feed.
   const androidBackStateRef = useRef({
     onboardStage,
     activeTab,
@@ -6848,10 +6868,18 @@ export function App() {
       else if (state.isSettingsDrawerOpen) setIsSettingsDrawerOpen(false);
       else if (state.isHelpCenterDrawerOpen) setIsHelpCenterDrawerOpen(false);
       else if (state.isChatOpen) setIsChatOpen(false);
-      else if (state.activeTab !== 'feed') setActiveTab('feed');
-      else handled = false;
+      else {
+        const previousTab = tabNavigationStackRef.current.pop();
+        if (previousTab) {
+          suppressTabHistoryPushRef.current = true;
+          setActiveTab(previousTab as typeof activeTab);
+        } else if (state.activeTab !== 'feed') {
+          setActiveTab('feed');
+        } else {
+          handled = false;
+        }
+      }
 
-      // Re-arm only when Back was consumed by an in-app destination.
       if (handled) pushBackGuard();
     };
 
