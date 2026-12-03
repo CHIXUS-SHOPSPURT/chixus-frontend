@@ -1696,21 +1696,10 @@ export async function generateSmartChixusAiReply(
 ): Promise<string> {
   const cleanInput = (rawQuestion || '').trim();
 
-  // Pre-analyze attached image (or image uploaded via file picker) so both Gemini and fallback know what is in the picture
-  let preDetectedImage: PreAiObjectDetectionResult | null = null;
-  const effectiveImageSource =
-    imageAttachment ||
-    (fileAttachment?.dataUrl && fileAttachment.dataUrl.startsWith('data:image/') ? fileAttachment.dataUrl : null);
-
-  if (effectiveImageSource) {
-    try {
-      preDetectedImage = await analyzeImageObjectBeforeAi(
-        effectiveImageSource,
-        'uploaded_file',
-        fileAttachment?.name || 'chat_attachment.jpg'
-      );
-    } catch {}
-  }
+  // Do not use local pixel heuristics to claim that an attachment is a PCB,
+  // verify hardware, assign confidence, or invent a fault. The backend Gemini
+  // request below receives the actual attachment bytes for real analysis.
+  const preDetectedImage: PreAiObjectDetectionResult | null = null;
 
   if (!cleanInput && !imageAttachment && !fileAttachment && !audioAttachment) {
     return cleanAiMessageText(
@@ -1806,14 +1795,8 @@ export function generateChixusAiResponse(
   const greetName = operatorName ? operatorName.split(' ')[0] : 'Operator';
   const myId = operatorId || appContext?.currentUser?.operatorId || '';
 
-  // 1. FAULT TROUBLESHOOTING / REPAIR REDIRECT RULE:
-  const isEquipmentFaultQuery =
-    /\b(troubleshoot|diagnose|repair|fix)\b/i.test(q) &&
-    /\b(fault|equipment|circuit|pcb|solder|hardware|defect|component|capacitor|resistor|board|machine|motor|wiring)\b/i.test(q);
-
-  if (isEquipmentFaultQuery) {
-    return 'To troubleshoot equipment faults, please enter the Inspect tab.';
-  }
+  // Qorvex is general-purpose: technical concepts, theory, and engineering
+  // questions remain in chat. Inspect is only a separate camera-based workflow.
 
   // 2. LEADERSHIP & FOUNDER REGISTRY:
   if (/\b(founder|co-founder|cofounder|creator|leadership|who built|who created|who made)\b/i.test(q)) {
@@ -1879,27 +1862,10 @@ ${
 }`;
   }
 
-  // If the user attached an image in Chat
+  // A local fallback must never present heuristic pixel counts as an AI
+  // inspection or provide fabricated component-level repair findings.
   if (attachedImageAnalysis) {
-    const isPcb =
-      attachedImageAnalysis.objectCategory === 'hardware_pcb' ||
-      attachedImageAnalysis.objectCategory === 'electronic_device';
-    return `Image Identification & Technical Breakdown for ${greetName}:
-
-• Identified Object: ${attachedImageAnalysis.detectedObjectClass}
-• Optical Confidence: ${attachedImageAnalysis.confidenceScore} (${attachedImageAnalysis.opticalClarity})
-• Structural Edge Density: ${attachedImageAnalysis.edgeDensityPercent}% (${attachedImageAnalysis.dominantSpectrum})
-• Summary: ${attachedImageAnalysis.objectSummary}
-
-${
-  isPcb
-    ? `Electrical & Electronics Diagnostic Assessment:
-1. Solder Joint & Trace Inspection: Check high-density IC pins and power pads for cold solder joints (dull, grainy surface), micro-voids (trapped flux outgassing), or solder bridges between adjacent pins.
-2. Thermal & Power Integrity: Measure continuity and diode-drop across power rails using a digital multimeter before applying voltage, and inspect electrolytic/MLCC capacitors for bulging or micro-cracks.
-3. Tip: You can also load this image into the Inspect tab and toggle the Grayscale, High Contrast, and Edge Detection filters to highlight micro-cracks and solder bridges.`
-    : `Object & Structural Analysis:
-The optical sensor analyzed the geometry, luminance, and surface spectrum of your image (${attachedImageAnalysis.dominantSpectrum}). Ask me any specific question about this image or any component inside it!`
-}${cleanInput ? `\n\nRegarding your question "${cleanInput}": Based on the image analysis above, inspect the primary contact points and surface edges closely for any thermal or mechanical stress.` : ''}`;
+    return 'I cannot reliably assess this image without the online Gemini service. Please retry the Qorvex request; use Inspect only when you want a separate camera-based equipment assessment.';
   }
 
   if (!cleanInput) {
