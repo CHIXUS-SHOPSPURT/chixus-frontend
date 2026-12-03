@@ -1777,7 +1777,7 @@ export async function generateSmartChixusAiReply(
     let lastRequestFailure = '';
     for (const ep of endpointsToTry) {
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+      const timeoutId = window.setTimeout(() => controller.abort(), 90000);
       try {
         const response = await fetch(ep, {
           method: 'POST',
@@ -1788,7 +1788,21 @@ export async function generateSmartChixusAiReply(
             prompt: effectivePrompt,
             operatorName: appContext?.currentUser?.name,
             operatorId: appContext?.currentUser?.operatorId,
-            recentMessages: (recentMessages || []).slice(-10),
+            recentMessages: (recentMessages || []).slice(-10).map((item) => {
+              // The current voice note is sent separately below. Do not resend older
+              // base64 audio blobs inside the JSON history as well; that can multiply
+              // upload size and cause mobile requests to fail before reaching FastAPI.
+              if (audioAttachment) {
+                return {
+                  sender: item.sender,
+                  text: item.text,
+                  fileName: item.fileName,
+                  fileContent: item.fileContent,
+                  audioTranscript: item.audioTranscript
+                };
+              }
+              return item;
+            }),
             appContext,
             imageAttachment: normalizedImageAttachment,
             fileAttachment: normalizedFileAttachment,
