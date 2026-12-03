@@ -11767,6 +11767,12 @@ export function App() {
       return;
     }
 
+    const feedAiPermission = String(userPreferencesRef.current?.aiAccessLevel || 'everything').toLowerCase();
+    if (!['feed', 'everything', 'no_message_allow_other', 'standard'].includes(feedAiPermission)) {
+      triggerToast('Qorvex does not have Feed access under your current Privacy & Safety permission.');
+      return;
+    }
+
     setLoadingPostEducation((prev) => ({ ...prev, [pid]: true }));
     const myOpId =
       currentUserProfile?.secretId ||
