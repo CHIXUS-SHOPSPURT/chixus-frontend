@@ -1,5 +1,5 @@
 // CHIXUS Sovereign Edge Service Worker - Network-First Always-Fresh Architecture
-const CACHE_NAME = 'chixus-pwa-v5.0.1';
+const CACHE_NAME = 'chixus-pwa-v5.0.2';
 const STATIC_ICONS = [
   '/manifest.json?v=2',
   '/pwa-192x192.png?v=2',
