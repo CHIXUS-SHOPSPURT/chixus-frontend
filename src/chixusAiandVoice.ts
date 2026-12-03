@@ -1337,7 +1337,7 @@ export async function generatePostEducationFromAi(
     const endpointsToTry = [API_ENDPOINTS.AI_QORVEX_CHAT(), API_ENDPOINTS.AI_CHAT()];
     for (const ep of endpointsToTry) {
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+      const timeoutId = window.setTimeout(() => controller.abort(), 90000);
       try {
         const response = await fetch(ep, {
           method: 'POST',
