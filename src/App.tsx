@@ -1726,14 +1726,14 @@ export function App() {
         if ('caches' in window) {
           caches.keys().then((keys) => {
             keys.forEach((key) => {
-              if (key !== 'chixus-pwa-v5.0.1') {
+              if (key !== 'chixus-pwa-v5.0.2') {
                 console.log('[PWA Engine v5.0.1] Purging obsolete cache fingerprint:', key);
                 caches.delete(key);
               }
             });
           }).catch(() => {});
         }
-        navigator.serviceWorker.register('/sw.js?v=5.0.1', { scope: '/', updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=5.0.2', { scope: '/', updateViaCache: 'none' })
           .then((reg) => {
             reg.update().catch(() => {});
           })
@@ -15295,13 +15295,14 @@ export function App() {
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   id="header-user-avatar-node"
-                  className="tactical-avatar-bezel w-11 h-11 cursor-pointer shrink-0"
+                  className="tactical-avatar-bezel relative w-11 h-11 cursor-pointer shrink-0"
                   onClick={() => {
                     sound.playClick();
+                    if (availableAppVersion) { void applyAvailableAppUpdate(); return; }
                     if (!requireAuthForAction(activeTab, 'open_profile')) return;
                     setIsDossierDrawerOpen(true);
                   }}
-                  title="Tap profile avatar to open Profile Drawer"
+                  title={availableAppVersion ? `Update your current app to CHIXUS v${availableAppVersion}` : "Tap profile avatar to open Profile Drawer"}
                 >
                   <img
                     src={avatarUrl}
@@ -15309,6 +15310,7 @@ export function App() {
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     referrerPolicy="no-referrer"
                   />
+                  {availableAppVersion && <span className="absolute -right-1 -top-1 z-20 rounded-full border border-amber-300 bg-amber-500 px-1.5 py-1 text-[8px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>}
                 </div>
 
                 <div className="flex flex-col gap-0.5 min-w-0">
