@@ -1694,7 +1694,7 @@ async function normalizeQorvexAttachmentData(value: any): Promise<any> {
   if (!raw) return raw;
   // A temporary browser URL cannot be decoded by the API server. Convert it
   // to an actual data URL while it is still accessible in this browser.
-  if (/^(blob:|https?:\\/\\/)/i.test(raw) || (raw.startsWith('data:') && !/;base64,/i.test(raw))) {
+  if ((raw.startsWith('blob:') || raw.startsWith('http://') || raw.startsWith('https://')) || (raw.startsWith('data:') && !/;base64,/i.test(raw))) {
     try {
       const response = await fetch(raw);
       if (!response.ok) throw new Error('Attachment source could not be read');
