@@ -11528,42 +11528,6 @@ export function App() {
     triggerToast(`📚 Qorvex is reading & educating you on ${post.author}'s post!`);
   };
 
-  const buildFallbackVoiceNoteWavDataUrl = (durationSec: number): string => {
-    const sampleRate = 8000;
-    const clampedSec = Math.max(1, Math.min(30, durationSec || 2));
-    const numSamples = sampleRate * clampedSec;
-    const buffer = new ArrayBuffer(44 + numSamples * 2);
-    const view = new DataView(buffer);
-    const writeStr = (offset: number, str: string) => {
-      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + numSamples * 2, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    view.setUint32(40, numSamples * 2, true);
-    for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      const env = Math.min(1, t * 10) * Math.max(0, 1 - (t / clampedSec) * 0.4);
-      const sample = Math.sin(2 * Math.PI * 440 * t) * 0.08 * env;
-      view.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.floor(sample * 32767))), true);
-    }
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return `data:audio/wav;base64,${window.btoa(binary)}`;
-  };
-
   const handleStartVoiceNoteRecording = async () => {
     setIsAttachMenuOpen(false);
     if (isRecordingVoiceNote) return;
@@ -11657,28 +11621,25 @@ export function App() {
             const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || 'audio/webm' });
             const reader = new FileReader();
             reader.onloadend = () => {
-              const dataUrl = typeof reader.result === 'string' ? reader.result : buildFallbackVoiceNoteWavDataUrl(recordedDuration);
+              const dataUrl = typeof reader.result === 'string' ? reader.result : null;
               setChatVoiceNoteAttachment(dataUrl);
               resolve(dataUrl);
             };
             reader.readAsDataURL(blob);
           } else {
-            const fallbackUrl = buildFallbackVoiceNoteWavDataUrl(recordedDuration);
-            setChatVoiceNoteAttachment(fallbackUrl);
-            resolve(fallbackUrl);
+            setChatVoiceNoteAttachment(null);
+            resolve(null);
           }
         };
         try {
           rec.stop();
         } catch {
-          const fallbackUrl = buildFallbackVoiceNoteWavDataUrl(recordedDuration);
-          setChatVoiceNoteAttachment(fallbackUrl);
-          resolve(fallbackUrl);
+          setChatVoiceNoteAttachment(null);
+          resolve(null);
         }
       } else {
-        const fallbackUrl = buildFallbackVoiceNoteWavDataUrl(recordedDuration);
-        setChatVoiceNoteAttachment(fallbackUrl);
-        resolve(fallbackUrl);
+        setChatVoiceNoteAttachment(null);
+        resolve(null);
       }
     });
   };
@@ -11698,7 +11659,7 @@ export function App() {
     const rawComposerText =
       quickQuestionOverride ?? (customInputText !== undefined ? customInputText : newChatText);
     const cleanChatText = cleanAiMessageText(safeTrim(rawComposerText));
-    if (!cleanChatText && !chatImageAttachment && !chatFileAttachment && !activeVoiceNoteUrl) return;
+    if (!cleanChatText && !chatImageAttachment && !chatFileAttachment && !activeVoiceNoteUrl && !chatVoiceNoteTranscript.trim()) return;
     const targetContactId = forceContactId || activeContactId || CHIXUS_AI_BOT_ID;
     const currentPeer = (isGuestMode ? [defaultChixusBotContact] : contacts).find((c) => c.id === targetContactId);
     const isChixusAiBot = targetContactId === CHIXUS_AI_BOT_ID || currentPeer?.name === 'Qorvex' || currentPeer?.name === 'Qordex' || currentPeer?.name === 'CHIXUS AI';
@@ -11765,7 +11726,7 @@ export function App() {
 
     const displayMsgText =
       cleanChatText ||
-      (attachedFile ? `📎 ${attachedFile.name}` : attachedAudio ? '🎤' : '');
+      (attachedFile ? `📎 ${attachedFile.name}` : attachedAudio ? '🎤' : attachedAudioTrans ? '🎤 Voice transcript' : '');
 
     const initialDeliveryStatus: 'sent' | 'delivered' | 'read' = isChixusAiBot ? 'delivered' : 'sent';
 
@@ -11973,7 +11934,7 @@ export function App() {
       logUserActivity(`Sent message to ${targetName}: "${displayMsgText.slice(0, 60)}"`);
 
       // Dispatch real cross-account direct message & notification to recipient operator (no fake auto-reply!)
-      if (cleanChatText || attachedImg || attachedFile || attachedAudio) {
+      if (cleanChatText || attachedImg || attachedFile || attachedAudio || attachedAudioTrans) {
         const fullDmObj = {
           id: msgId,
           from_id: myOpId,
