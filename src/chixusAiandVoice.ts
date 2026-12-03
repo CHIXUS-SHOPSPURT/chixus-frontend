@@ -1681,6 +1681,37 @@ export async function analyzeHardwareScanWithAi(
   };
 }
 
+async function normalizeQorvexAttachmentData(value: any): Promise<any> {
+  if (value == null || value === '') return value;
+  if (typeof value === 'object') {
+    const copy = { ...value };
+    const key = typeof copy.dataUrl === 'string' ? 'dataUrl' : typeof copy.data_url === 'string' ? 'data_url' : null;
+    if (key) copy[key] = await normalizeQorvexAttachmentData(copy[key]);
+    return copy;
+  }
+  if (typeof value !== 'string') return value;
+  const raw = value.trim();
+  if (!raw) return raw;
+  // A temporary browser URL cannot be decoded by the API server. Convert it
+  // to an actual data URL while it is still accessible in this browser.
+  if (/^(blob:|https?:\\/\\/)/i.test(raw) || (raw.startsWith('data:') && !/;base64,/i.test(raw))) {
+    try {
+      const response = await fetch(raw);
+      if (!response.ok) throw new Error('Attachment source could not be read');
+      const blob = await response.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Attachment conversion failed'));
+        reader.onerror = () => reject(new Error('Attachment conversion failed'));
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      throw new Error('This attachment could not be converted into uploadable file data. Please attach the original file again.');
+    }
+  }
+  return raw;
+}
+
 export async function generateSmartChixusAiReply(
   rawQuestion: string,
   operatorName?: string,
@@ -1724,6 +1755,17 @@ export async function generateSmartChixusAiReply(
         ? 'Please listen to my voice note and respond.'
         : 'Please identify and read what is in this image and explain all details.');
 
+    let normalizedImageAttachment: string | undefined;
+    let normalizedAudioAttachment: string | undefined;
+    let normalizedFileAttachment: ChixusFileAttachment | undefined;
+    try {
+      normalizedImageAttachment = imageAttachment ? await normalizeQorvexAttachmentData(imageAttachment) : undefined;
+      normalizedAudioAttachment = audioAttachment ? await normalizeQorvexAttachmentData(audioAttachment) : undefined;
+      normalizedFileAttachment = fileAttachment ? await normalizeQorvexAttachmentData(fileAttachment) : undefined;
+    } catch (attachmentError) {
+      return cleanAiMessageText(attachmentError instanceof Error ? attachmentError.message : 'The attachment could not be prepared for Qorvex. Please attach it again.');
+    }
+
     let successReply: string | null = null;
     let lastRequestFailure = '';
     for (const ep of endpointsToTry) {
@@ -1741,9 +1783,9 @@ export async function generateSmartChixusAiReply(
             operatorId: appContext?.currentUser?.operatorId,
             recentMessages: (recentMessages || []).slice(-10),
             appContext,
-            imageAttachment: imageAttachment || undefined,
-            fileAttachment: fileAttachment || undefined,
-            audioAttachment: audioAttachment || undefined
+            imageAttachment: normalizedImageAttachment,
+            fileAttachment: normalizedFileAttachment,
+            audioAttachment: normalizedAudioAttachment
           }),
           signal: controller.signal
         });
