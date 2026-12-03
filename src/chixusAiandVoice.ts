@@ -1725,6 +1725,7 @@ export async function generateSmartChixusAiReply(
         : 'Please identify and read what is in this image and explain all details.');
 
     let successReply: string | null = null;
+    let lastRequestFailure = '';
     for (const ep of endpointsToTry) {
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), 30000);
@@ -1748,26 +1749,41 @@ export async function generateSmartChixusAiReply(
         });
         window.clearTimeout(timeoutId);
 
-        if (response.ok) {
-          const data = await response.json();
-          if (data && typeof data.extractedFileText === 'string' && data.extractedFileText.trim() && fileAttachment) {
-            fileAttachment.content = data.extractedFileText.trim();
-          }
-          if (data && data.status !== 'unavailable' && data.status !== 'error') {
-            const candidate = data.answer ?? data.reply ?? data.response ?? data.text ?? data.message;
-            if (typeof candidate === 'string' && candidate.trim()) {
-              successReply = cleanAiMessageText(candidate);
-              break;
-            }
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          const detail = data?.detail || data?.error || data?.message;
+          lastRequestFailure = typeof detail === 'string' && detail.trim()
+            ? `Qorvex request failed (HTTP ${response.status}): ${detail.trim()}`
+            : `Qorvex request failed (HTTP ${response.status}).`;
+          continue;
+        }
+        if (data && typeof data.extractedFileText === 'string' && data.extractedFileText.trim() && fileAttachment) {
+          fileAttachment.content = data.extractedFileText.trim();
+        }
+        if (data && data.status !== 'unavailable' && data.status !== 'error') {
+          const candidate = data.answer ?? data.reply ?? data.response ?? data.text ?? data.message;
+          if (typeof candidate === 'string' && candidate.trim()) {
+            successReply = cleanAiMessageText(candidate);
+            break;
           }
         }
-      } catch {
+        const responseDetail = data?.detail || data?.error || data?.message;
+        if (typeof responseDetail === 'string' && responseDetail.trim()) {
+          lastRequestFailure = responseDetail.trim();
+        }
+      } catch (requestError) {
         window.clearTimeout(timeoutId);
+        lastRequestFailure = requestError instanceof Error && requestError.name === 'AbortError'
+          ? 'Qorvex took too long to respond. Please try again.'
+          : 'Could not connect to the CHIXUS Qorvex service. Please check your connection and try again.';
       }
     }
 
     if (successReply) {
       return successReply;
+    }
+    if ((imageAttachment || audioAttachment || fileAttachment) && lastRequestFailure) {
+      return lastRequestFailure;
     }
   } catch {
     // Fallback to comprehensive engine if server routes are unreachable/offline
