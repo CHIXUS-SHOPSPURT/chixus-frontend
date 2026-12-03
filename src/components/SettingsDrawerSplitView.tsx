@@ -135,6 +135,14 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   const settingsSubpageHistoryActiveRef = useRef(false);
   const skipSettingsSubpagePopRef = useRef(false);
 
+  // Responsive breakpoint tracking: detects mobile screen (< 768px)
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth < 768;
+    }
+    return false;
+  });
+
   useEffect(() => {
     if (!isOpen) {
       settingsSubpageHistoryActiveRef.current = false;
@@ -215,14 +223,6 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
       await onToggleSoundFeedback(next);
     }
   };
-
-  // Responsive breakpoint tracking: detects mobile screen (< 768px)
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return window.innerWidth < 768;
-    }
-    return false;
-  });
 
   useEffect(() => {
     const handleResize = () => {
