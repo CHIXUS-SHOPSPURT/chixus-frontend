@@ -633,7 +633,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
     },
     {
       id: 'privacy',
-      title: tr('Privacy Policy', selectedLanguage),
+      title: tr('Privacy & Safety', selectedLanguage),
       icon: Shield,
       subpageTitle: tr('Qorvex', selectedLanguage),
       subpageDescription: tr('Permissions, telemetry sharing, and voice access', selectedLanguage)
