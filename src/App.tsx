@@ -18040,7 +18040,7 @@ export function App() {
                     boxShadow: (scanResult || coreDiagnostic)
                       ? '0 8px 24px rgba(56, 189, 248, 0.2)'
                       : 'none',
-                    display: coreDiagnostic?.status === 'SUCCESS' && coreDiagnostic?.fault_detected === true && coreDiagnostic?.vision_analysis?.board_condition === 'DEFECTIVE' ? 'flex' : 'none',
+                    display: (Boolean(selectedCircuitImage) || Boolean(scanResult) || Boolean(coreDiagnostic)) ? 'flex' : 'none',
                     flexDirection: 'column',
                     gap: '12px'
                   }}
@@ -18073,6 +18073,18 @@ export function App() {
                     </span>
                   </div>
 
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '8px' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '5px', color: darkModeTheme ? '#cbd5e1' : '#334155', fontSize: '10px', fontFamily: 'monospace' }}>
+                      EXPLANATION LANGUAGE
+                      <select value={selectedTribeVoice} onChange={(e) => setSelectedTribeVoice(e.target.value)} style={{ width: '100%', minWidth: 0, padding: '9px', borderRadius: '7px', background: darkModeTheme ? '#090d16' : '#f8fafc', color: darkModeTheme ? '#f8fafc' : '#0f172a', border: '1px solid #38bdf8' }}>
+                        {TRIBE_VOICE_CATALOG.map((voice) => <option key={voice.code} value={voice.code}>{voice.name}</option>)}
+                      </select>
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '5px', color: darkModeTheme ? '#cbd5e1' : '#334155', fontSize: '10px', fontFamily: 'monospace' }}>
+                      CUSTOM LANGUAGE / DIALECT
+                      <input value={customTribeInput} onChange={(e) => setCustomTribeInput(e.target.value)} placeholder="Optional" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px', borderRadius: '7px', background: darkModeTheme ? '#090d16' : '#f8fafc', color: darkModeTheme ? '#f8fafc' : '#0f172a', border: '1px solid #475569' }} />
+                    </label>
+                  </div>
                   {(scanResult || coreDiagnostic) ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {/* Identified Defect Box */}
