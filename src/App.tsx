@@ -5264,6 +5264,7 @@ export function App() {
   // FASTAPI LIVE BACKEND & WEBSOCKET STREAM CONTRACT
   // ==================================================
   const [coreDiagnostic, setCoreDiagnostic] = useState<CoreDiagnosticResponse | null>(null);
+  const [inspectScanMessage, setInspectScanMessage] = useState<string>('');
   const [fastApiHealth, setFastApiHealth] = useState<{
     status: string;
     model_readiness: string;
@@ -10502,6 +10503,7 @@ export function App() {
     setSelectedCircuitImage(capturedDataUrl);
     setScanResult(null);
     setCoreDiagnostic(null);
+    setInspectScanMessage('Inspection is running. Waiting for the live inspection service to return its findings.');
     setRepairUnlocked(false);
     await handleRunFastApiInspectScan(capturedDataUrl);
   };
@@ -10519,6 +10521,7 @@ export function App() {
     sound.playClick();
     setScanResult(null);
     setCoreDiagnostic(null);
+    setInspectScanMessage('Inspection is running. Waiting for the live inspection service to return its findings.');
     setRepairUnlocked(false);
     setIsScanning(true);
     setScanProgress(20);
@@ -10614,11 +10617,15 @@ export function App() {
           triggerToast('Inspection requires qualified technician review.');
         }
       } else {
+        const errorBody = await res.json().catch(() => null);
+        const reason = typeof errorBody?.detail === 'string' ? errorBody.detail : `The inspection service returned HTTP ${res.status}.`;
+        setInspectScanMessage(`Inspection could not be completed: ${reason} Your captured image remains available; please try again when the service is reachable.`);
         triggerToast('⚠️ Inspection scan request failed.');
       }
-    } catch {
+    } catch (error) {
       clearInterval(progressInterval);
       setIsScanning(false);
+      setInspectScanMessage('CHIXUS could not reach the live inspection service. No diagnosis was made. Check your connection and try the scan again.');
       triggerToast('⚠️ Unable to connect to inspection endpoint');
     }
   };
@@ -18162,7 +18169,7 @@ export function App() {
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace', lineHeight: 1.5 }}>
-                        No backend-confirmed defect is available to display. Capture a new image with the live rear camera and run the online inspection.
+                        {inspectScanMessage || 'No inspection result has been returned yet. Keep the captured image in view and run the online inspection.'}
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#38bdf8', fontFamily: 'monospace' }}>
                         Hands-on repair instructions are not generated or spoken by this screen.
