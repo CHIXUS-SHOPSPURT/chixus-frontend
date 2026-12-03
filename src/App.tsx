@@ -11585,7 +11585,6 @@ export function App() {
   };
 
   const handleStopVoiceNoteRecording = (cancel = false): Promise<string | null> => {
-    const recordedDuration = Math.max(1, voiceNoteRecordingSeconds || 2);
     if (voiceTimerRef.current) {
       window.clearInterval(voiceTimerRef.current);
       voiceTimerRef.current = null;
