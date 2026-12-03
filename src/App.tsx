@@ -2188,6 +2188,34 @@ export function App() {
 
   // UI Drawers & Modals
   const [isDossierDrawerOpen, setIsDossierDrawerOpen] = useState(false);
+  const dossierHistoryActiveRef = useRef(false);
+  const closeDossierDrawer = useCallback(() => {
+    if (dossierHistoryActiveRef.current) {
+      dossierHistoryActiveRef.current = false;
+      window.history.back();
+    }
+    setIsDossierDrawerOpen(false);
+    setIsSideDrawerOpen(false);
+  }, []);
+  useEffect(() => {
+    if (!isDossierDrawerOpen || dossierHistoryActiveRef.current) return;
+    window.history.pushState(
+      { ...(window.history.state && typeof window.history.state === 'object' ? window.history.state : {}), chixusDossierOverlay: true },
+      '',
+      window.location.href
+    );
+    dossierHistoryActiveRef.current = true;
+  }, [isDossierDrawerOpen]);
+  useEffect(() => {
+    const handleDossierBack = () => {
+      if (!dossierHistoryActiveRef.current) return;
+      dossierHistoryActiveRef.current = false;
+      setIsDossierDrawerOpen(false);
+      setIsSideDrawerOpen(false);
+    };
+    window.addEventListener('popstate', handleDossierBack);
+    return () => window.removeEventListener('popstate', handleDossierBack);
+  }, []);
   const [isNetworkAdminDrawerOpen, setIsNetworkAdminDrawerOpen] = useState(false);
   const [isSideDrawerOpen, setIsSideDrawerOpen] = useState(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
@@ -2656,7 +2684,7 @@ export function App() {
       setIsSettingsDrawerOpen(false);
       setIsHelpCenterDrawerOpen(false);
       setIsSideDrawerOpen(false);
-      setIsDossierDrawerOpen(false);
+      closeDossierDrawer();
       setToastFeedback('⚠️ Session expired. Please sign in with your CHIXUS ID.');
       setOnboardStage('login');
     });
@@ -10875,7 +10903,7 @@ export function App() {
       localStorage.setItem('chixus_onboard_stage_v1', 'login');
     } catch {}
     setShowLogoutConfirmModal(false);
-    setIsDossierDrawerOpen(false);
+    closeDossierDrawer();
     setIsSideDrawerOpen(false);
     setIsNetworkAdminDrawerOpen(false);
     setIsSettingsDrawerOpen(false);
@@ -12271,7 +12299,7 @@ export function App() {
   const handleDirectAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      void compressImageFile(file, 640, 0.82).then(async (result) => {
+      void compressImageFile(file, 1280, 0.90).then(async (result) => {
         if (!result) {
           triggerToast('Could not process this profile photo. Try a JPG or PNG image.');
           return;
@@ -22180,7 +22208,7 @@ export function App() {
               justifyContent: 'flex-start'
             }}
             onClick={() => {
-              setIsDossierDrawerOpen(false);
+              closeDossierDrawer();
               setIsSideDrawerOpen(false);
             }}
           >
@@ -22226,7 +22254,7 @@ export function App() {
                   id="close-dossier-drawer-btn"
                   onClick={() => {
                     sound.playClick();
-                    setIsDossierDrawerOpen(false);
+                    closeDossierDrawer();
                     setIsSideDrawerOpen(false);
                   }}
                   style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
@@ -22964,7 +22992,7 @@ export function App() {
                   id="dossier-drawer-settings-btn"
                   onClick={() => {
                     sound.playClick();
-                    setIsDossierDrawerOpen(false);
+                    closeDossierDrawer();
                     setIsSideDrawerOpen(false);
                     setIsSettingsDrawerOpen(true);
                   }}
@@ -22993,7 +23021,7 @@ export function App() {
                   id="dossier-drawer-help-btn"
                   onClick={() => {
                     sound.playClick();
-                    setIsDossierDrawerOpen(false);
+                    closeDossierDrawer();
                     setIsSideDrawerOpen(false);
                     setIsHelpCenterDrawerOpen(true);
                   }}
