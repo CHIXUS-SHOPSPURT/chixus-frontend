@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   ArrowLeft,
@@ -131,6 +131,46 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<RootSettingsTabId>('account');
   const [isMobileSubPageOpen, setIsMobileSubPageOpen] = useState(false);
+
+  const settingsSubpageHistoryActiveRef = useRef(false);
+  const skipSettingsSubpagePopRef = useRef(false);
+
+  // On Android, Back should leave a mobile Settings subpage before it closes
+  // the entire Settings drawer or navigates to the previous CHIXUS screen.
+  useEffect(() => {
+    if (!isOpen || !isMobile || !isMobileSubPageOpen || settingsSubpageHistoryActiveRef.current) return;
+    window.history.pushState(
+      { ...(window.history.state && typeof window.history.state === 'object' ? window.history.state : {}), chixusSettingsSubpage: true },
+      '',
+      window.location.href
+    );
+    settingsSubpageHistoryActiveRef.current = true;
+  }, [isOpen, isMobile, isMobileSubPageOpen]);
+
+  useEffect(() => {
+    const handleSettingsSubpageBack = (event: PopStateEvent) => {
+      if (skipSettingsSubpagePopRef.current) {
+        skipSettingsSubpagePopRef.current = false;
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!settingsSubpageHistoryActiveRef.current) return;
+      settingsSubpageHistoryActiveRef.current = false;
+      setIsMobileSubPageOpen(false);
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('popstate', handleSettingsSubpageBack, true);
+    return () => window.removeEventListener('popstate', handleSettingsSubpageBack, true);
+  }, []);
+
+  const closeSettingsSubpage = () => {
+    if (settingsSubpageHistoryActiveRef.current) {
+      settingsSubpageHistoryActiveRef.current = false;
+      skipSettingsSubpagePopRef.current = true;
+      window.history.back();
+    }
+    setIsMobileSubPageOpen(false);
+  };
 
   const [savingPrefKey, setSavingPrefKey] = useState<string | null>(null);
   const [prefBanner, setPrefBanner] = useState<{ text: string; isError: boolean } | null>(null);
@@ -1004,7 +1044,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                   <button
                     type="button"
                     id="settings-subpage-back-btn"
-                    onClick={() => setIsMobileSubPageOpen(false)}
+                    onClick={closeSettingsSubpage}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
