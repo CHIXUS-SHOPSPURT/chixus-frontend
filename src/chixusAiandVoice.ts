@@ -1685,16 +1685,17 @@ async function normalizeQorvexAttachmentData(value: any): Promise<any> {
   if (value == null || value === '') return value;
   if (typeof value === 'object') {
     const copy = { ...value };
-    const key = typeof copy.dataUrl === 'string' ? 'dataUrl' : typeof copy.data_url === 'string' ? 'data_url' : null;
+    const key = ['dataUrl', 'data_url', 'base64', 'data', 'url'].find(
+      (candidate) => typeof copy[candidate] === 'string' && copy[candidate].trim()
+    );
     if (key) copy[key] = await normalizeQorvexAttachmentData(copy[key]);
     return copy;
   }
   if (typeof value !== 'string') return value;
   const raw = value.trim();
   if (!raw) return raw;
-  // A temporary browser URL cannot be decoded by the API server. Convert it
-  // to an actual data URL while it is still accessible in this browser.
-  if ((raw.startsWith('blob:') || raw.startsWith('http://') || raw.startsWith('https://')) || (raw.startsWith('data:') && !/;base64,/i.test(raw))) {
+  // Resolve browser-only URLs before the payload leaves the device.
+  if (/^(blob:|https?:\/\/)/i.test(raw) || (raw.startsWith('data:') && !/;base64,/i.test(raw))) {
     try {
       const response = await fetch(raw);
       if (!response.ok) throw new Error('Attachment source could not be read');
@@ -1709,7 +1710,13 @@ async function normalizeQorvexAttachmentData(value: any): Promise<any> {
       throw new Error('This attachment could not be converted into uploadable file data. Please attach the original file again.');
     }
   }
-  return raw;
+  if (raw.startsWith('data:') && /;base64,/i.test(raw)) {
+    const comma = raw.indexOf(',');
+    const header = raw.slice(0, comma + 1);
+    const data = raw.slice(comma + 1).replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
+    return header + data;
+  }
+  return raw.replace(/ /g, '+');
 }
 
 export async function generateSmartChixusAiReply(
