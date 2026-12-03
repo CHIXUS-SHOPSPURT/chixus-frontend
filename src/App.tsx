@@ -759,7 +759,10 @@ function compressImageDataUrl(dataUrl: string, maxDim = 420, quality = 0.72): Pr
  // of a phone camera photo in memory. Return a resized JPEG for lower-memory Android devices.
 function compressImageFile(file: File, maxDim = 640, quality = 0.8): Promise<string> {
   return new Promise((resolve) => {
-    if (!file || !file.type.startsWith('image/')) {
+    const imageMime = (file?.type || '').toLowerCase();
+    const imageName = (file?.name || '').toLowerCase();
+    const hasKnownImageExtension = /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(imageName);
+    if (!file || (!imageMime.startsWith('image/') && !hasKnownImageExtension)) {
       resolve('');
       return;
     }
