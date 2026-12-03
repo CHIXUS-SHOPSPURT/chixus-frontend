@@ -1528,6 +1528,64 @@ export function App() {
     return () => clearInterval(timer);
   }, [regCodeResendSeconds]);
 
+  // Recover non-secret registration progress after Android discards/reloads a background tab.
+  // Passwords and one-time verification codes are deliberately never stored here.
+  const [registrationDraftHydrated, setRegistrationDraftHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('chixus_registration_draft_v1');
+      if (raw) {
+        const draft = JSON.parse(raw);
+        if (draft && typeof draft === 'object') {
+          if (typeof draft.fullName === 'string') setRegFullName(draft.fullName);
+          if (typeof draft.location === 'string') setRegLocation(draft.location);
+          if (typeof draft.headline === 'string') setRegHeadline(draft.headline);
+          if (typeof draft.email === 'string') setRegEmail(draft.email);
+          if (typeof draft.phoneNumber === 'string') setRegPhoneNumber(draft.phoneNumber);
+          if (typeof draft.countryPrefix === 'string') setRegCountryPrefix(draft.countryPrefix);
+          if (draft.detectedRegion && typeof draft.detectedRegion === 'object') setDetectedRegion(draft.detectedRegion);
+          if (draft.selectedRegion && typeof draft.selectedRegion === 'object') setSelectedRegion(draft.selectedRegion);
+          if (draft.step === 'details' || draft.step === 'verify_email' || draft.step === 'create_password') {
+            setRegStep(draft.step);
+          }
+        }
+      }
+    } catch {}
+    setRegistrationDraftHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!registrationDraftHydrated) return;
+    try {
+      const draft = {
+        fullName: regFullName,
+        location: regLocation,
+        headline: regHeadline,
+        email: regEmail,
+        phoneNumber: regPhoneNumber,
+        countryPrefix: regCountryPrefix,
+        detectedRegion,
+        selectedRegion,
+        step: regStep
+      };
+      if (onboardStage === 'registration' && (regFullName || regEmail || regPhoneNumber || regStep !== 'details')) {
+        localStorage.setItem('chixus_registration_draft_v1', JSON.stringify(draft));
+      }
+    } catch {}
+  }, [
+    registrationDraftHydrated,
+    onboardStage,
+    regFullName,
+    regLocation,
+    regHeadline,
+    regEmail,
+    regPhoneNumber,
+    regCountryPrefix,
+    detectedRegion,
+    selectedRegion,
+    regStep
+  ]);
+
   // WhatsApp-Style Automatic Country Code & Node Suffix Detection Hooks
   const [regCountryPrefix, setRegCountryPrefix] = useState<string>('+234');
   const [detectedRegion, setDetectedRegion] = useState<RegionalEntry>(REGIONAL_DICTIONARY[0]);
@@ -14181,6 +14239,7 @@ export function App() {
                           starLevel: 0
                         };
 
+                        try { localStorage.removeItem('chixus_registration_draft_v1'); } catch {}
                         setIsGuestMode(false);
                         setCurrentUserProfile(profileObj);
                         setGeneratedSecretID(finalAssignedId);
