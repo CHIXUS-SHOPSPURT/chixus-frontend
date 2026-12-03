@@ -134,7 +134,6 @@ import {
   CHIXUS_AI_BOT_ID,
   CHIXUS_AI_BOT_AVATAR,
   type PreAiObjectDetectionResult,
-  analyzeImageObjectBeforeAi,
   TRIBE_VOICE_CATALOG,
   getLocalizedTribeDiagnostics,
   buildSpokenTribeNarrative,
@@ -9926,8 +9925,8 @@ export function App() {
         const snappedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
         stopLiveCameraStream();
         setSelectedCircuitImage(snappedDataUrl);
-        const preAi = await analyzeImageObjectBeforeAi(snappedDataUrl, 'live_camera', 'live_camera_snap.jpg');
-        setPreAiObjectResult(preAi);
+        // The backend Gemini vision stage is the only source of Inspect findings.
+        setPreAiObjectResult(null);
         // Route every live camera snapshot through the authenticated FastAPI/Gemini inspection.
         // Local optical heuristics must never create a synthetic "verified" diagnosis.
         setScanResult(null);
@@ -10151,9 +10150,8 @@ export function App() {
 
     if (overrideBase64) {
       setSelectedCircuitImage(overrideBase64);
-      analyzeImageObjectBeforeAi(overrideBase64, 'live_camera', 'spatial_pan_capture.jpg')
-        .then((res) => setPreAiObjectResult(res))
-        .catch(() => {});
+      // Clear local heuristic output; wait for the authenticated Gemini result.
+      setPreAiObjectResult(null);
     }
 
     const progressInterval = setInterval(() => {
