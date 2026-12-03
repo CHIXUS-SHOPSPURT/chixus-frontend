@@ -37,7 +37,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const match = String(pkg.version).match(/^(\\d+)\\.(\\d+)\\.(\\d+)$/);
+          const match = String(pkg.version).match(/^(\d+)\.(\d+)\.(\d+)$/);
           if (!match) throw new Error('package.json version must use MAJOR.MINOR.PATCH');
           let [, major, minor, patch] = match.map(Number);
           if (process.env.RELEASE_TYPE === 'major') { major += 1; minor = 0; patch = 0; }
@@ -45,7 +45,7 @@ jobs:
           else if (process.env.RELEASE_TYPE === 'patch') { patch += 1; }
           else throw new Error('Unsupported release type');
           pkg.version = `${major}.${minor}.${patch}`;
-          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\\n');
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
           console.log(`Preparing verified CHIXUS v${pkg.version}`);
           NODE
           VERSION=$(node -p "require('./package.json').version")
