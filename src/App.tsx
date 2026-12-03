@@ -11649,9 +11649,25 @@ export function App() {
         '';
     const visibleContacts = isGuestMode ? [defaultChixusBotContact] : contacts;
     const visibleMessages = isGuestMode ? guestQorvexMessages : chatMessages;
+    const accessLevel = String(userPreferencesRef.current?.aiAccessLevel || 'standard').toLowerCase();
+    const grantedScopes = new Set(
+      ({
+        standard: ['feed', 'inspect', 'profile', 'messages'],
+        feed: ['feed'],
+        inspect: ['inspect'],
+        profile: ['profile'],
+        everything: ['feed', 'inspect', 'profile', 'messages'],
+        no_message_allow_other: ['feed', 'inspect', 'profile'],
+        none: []
+      } as Record<string, string[]>)[accessLevel] || []
+    );
+    const canReadFeed = grantedScopes.has('feed');
+    const canReadInspect = grantedScopes.has('inspect');
+    const canReadProfile = grantedScopes.has('profile');
+    const canReadMessages = grantedScopes.has('messages');
 
     return {
-      currentUser: {
+      currentUser: canReadProfile ? {
         name: isGuestMode ? 'Guest' : userName,
         operatorId: myOpId,
         starTier: isGuestMode ? '★' : (currentUserProfile?.starTier || '★'),
@@ -11667,8 +11683,8 @@ export function App() {
               description: e.description
             })),
         endorsementsCount: isGuestMode ? 0 : profileComments.filter((pc) => !isFakeEndorsement(pc)).length
-      },
-      settings: {
+      } : undefined,
+      settings: canReadProfile ? {
         theme: darkModeTheme ? 'Dark Mode (High-Tech Charcoal Dark)' : 'Light Mode (Brushed Metallic Silver)',
         soundFeedback: soundFeedbackEnabled ? 'Enabled' : 'Muted',
         telemetryPollingRate: nodeTelemetryRate,
@@ -11676,8 +11692,8 @@ export function App() {
         networkStatus: sharedNetworkConnectivityMonitor.getSnapshot().status,
         activeTab,
         voiceLanguage: customTribeInput.trim() || selectedTribeVoice
-      },
-      inspector: {
+      } : undefined,
+      inspector: canReadInspect ? {
         inspectionsConducted: isGuestMode ? 0 : userInspectionsConducted,
         faultsIsolated: isGuestMode ? 0 : userFaultsIsolated,
         aiScanAccuracy: isGuestMode ? '0.0%' : userAiScanAccuracy,
@@ -11701,8 +11717,8 @@ export function App() {
               accuracy: l.accuracy,
               timestamp: l.timestamp
             }))
-      },
-      feedPosts: posts.slice(0, 15).map((p) => ({
+      } : undefined,
+      feedPosts: canReadFeed ? posts.slice(0, 15).map((p) => ({
         id: p.id,
         author: p.author,
         badge: p.badge,
@@ -11719,13 +11735,13 @@ export function App() {
               content: p.resharedPost.content
             }
           : null
-      })),
-      messages: {
+      })) : [],
+      messages: canReadMessages ? {
         contactsCount: visibleContacts.length,
         contactsList: visibleContacts.map((c) => `${c.name} (${c.isBlocked ? 'Blocked' : c.status})`),
         pinnedMessagesCount: visibleMessages.filter((m) => m.isPinned).length
-      },
-      userActivityLog: isGuestMode ? [] : userActivityLog.slice(0, 20)
+      } : undefined,
+      userActivityLog: canReadProfile && !isGuestMode ? userActivityLog.slice(0, 20) : []
     };
   };
 
