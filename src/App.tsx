@@ -6808,6 +6808,13 @@ export function App() {
   const [peerModalActiveTab, setPeerModalActiveTab] = useState<'dossier' | 'message'>('dossier');
   const [peerModalQuickMsgText, setPeerModalQuickMsgText] = useState<string>('');
 
+  // Structured Endorsement Modal State
+  const [isEndorsementModalOpen, setIsEndorsementModalOpen] = useState<boolean>(false);
+  const [endorsementTargetName, setEndorsementTargetName] = useState<string>('');
+  const [endorsementRoleTopic, setEndorsementRoleTopic] = useState<string>('');
+  const [endorsementResponsibility, setEndorsementResponsibility] = useState<string>('');
+  const [endorsementDescription, setEndorsementDescription] = useState<string>('');
+
   // Track the actual tab route sequence so Android Back returns to the
   // screen the operator visited immediately before the current tab.
   const tabNavigationStackRef = useRef<string[]>([]);
@@ -6945,13 +6952,6 @@ export function App() {
     window.addEventListener('popstate', handleHardwareBack);
     return () => window.removeEventListener('popstate', handleHardwareBack);
   }, [onboardStage]);
-
-  // Structured Endorsement Modal State
-  const [isEndorsementModalOpen, setIsEndorsementModalOpen] = useState<boolean>(false);
-  const [endorsementTargetName, setEndorsementTargetName] = useState<string>('');
-  const [endorsementRoleTopic, setEndorsementRoleTopic] = useState<string>('');
-  const [endorsementResponsibility, setEndorsementResponsibility] = useState<string>('');
-  const [endorsementDescription, setEndorsementDescription] = useState<string>('');
 
   const peerAvatarInputRef = useRef<HTMLInputElement>(null);
   const peerCoverInputRef = useRef<HTMLInputElement>(null);
