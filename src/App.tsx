@@ -15168,7 +15168,7 @@ export function App() {
                   referrerPolicy="no-referrer"
                 />
                 {availableAppVersion && (
-                  <span className="absolute -right-1 -top-1 z-20 rounded-full border border-amber-300 bg-amber-500 px-2 py-1 text-[9px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>
+                  <span className="absolute -right-2 -top-2 z-20 whitespace-nowrap rounded-full border border-amber-300 bg-amber-500 px-2 py-1 text-[9px] font-black leading-none text-slate-950 shadow-lg animate-pulse">Update to v{availableAppVersion}</span>
                 )}
               </button>
             </div>
@@ -15310,7 +15310,7 @@ export function App() {
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     referrerPolicy="no-referrer"
                   />
-                  {availableAppVersion && <span className="absolute -right-1 -top-1 z-20 rounded-full border border-amber-300 bg-amber-500 px-1.5 py-1 text-[8px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>}
+                  {availableAppVersion && <span className="absolute -right-2 -top-2 z-20 whitespace-nowrap rounded-full border border-amber-300 bg-amber-500 px-1.5 py-1 text-[8px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>}
                 </div>
 
                 <div className="flex flex-col gap-0.5 min-w-0">
