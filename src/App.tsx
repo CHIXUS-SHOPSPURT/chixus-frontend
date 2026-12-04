@@ -18141,10 +18141,10 @@ export function App() {
                       <AlertTriangle style={{ width: '18px', height: '18px', color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8' }} />
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: darkModeTheme ? '#ffffff' : '#0f172a', letterSpacing: '0.6px' }}>
-                          TECHNICIAN REVIEW — VISUAL FINDING
+                          VOICE EXPLAINER
                         </div>
                         <div style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8' }}>
-                          Only findings confirmed by the live backend inspection are shown
+                          Listen to the inspection explanation in a language or dialect you choose.
                         </div>
                       </div>
                     </div>
@@ -18160,7 +18160,7 @@ export function App() {
                         color: (scanResult || coreDiagnostic) ? '#38bdf8' : '#94a3b8'
                       }}
                     >
-                      {'BACKEND FINDING — REVIEW REQUIRED'}
+                      {'INSPECTION EXPLANATION'}
                     </span>
                   </div>
 
@@ -18228,7 +18228,7 @@ export function App() {
                       {/* Interactive Trigger to Read Aloud */}
                       <button
                         type="button"
-                        onClick={handlePlayTribeVoice}
+                        onClick={isSpeakingVoice ? handleStopTribeVoice : handlePlayTribeVoice}
                         style={{
                           width: '100%',
                           padding: '10px 14px',
@@ -18247,7 +18247,7 @@ export function App() {
                         }}
                       >
                         <Volume2 style={{ width: '14px', height: '14px' }} />
-                        <span>{isSpeakingVoice ? 'Speaking inspection finding... (Tap to Replay)' : '🔊 Read Inspection Finding Aloud'}</span>
+                        <span>{isSpeakingVoice ? 'Stop Voice Explainer' : 'Play Voice Explainer'}</span>
                       </button>
                     </div>
                   ) : (
@@ -21852,6 +21852,24 @@ export function App() {
                     </div>
                     <div style={{ fontSize: '10.5px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '2px' }}>
                       Configure sound feedback, interface theme, node telemetry, and security
+                    </button>
+                      {spokenTranscriptPreview && (
+                        <div
+                          id="inspect-voice-explainer-transcript"
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            background: darkModeTheme ? '#090d16' : '#f8fafc',
+                            border: darkModeTheme ? '1px solid #283548' : '1px solid #dbe3ed',
+                            color: darkModeTheme ? '#cbd5e1' : '#334155',
+                            fontSize: '11px',
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
+                          }}
+                        >
+                          {spokenTranscriptPreview}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
