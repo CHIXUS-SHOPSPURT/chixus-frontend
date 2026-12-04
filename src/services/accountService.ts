@@ -427,6 +427,9 @@ export async function registerOperatorAccount(input: {
   welcomeNotification?: Record<string, any>;
   notifications?: Array<Record<string, any>>;
 }> {
+  // Never allow a previous operator's token to authenticate a newly registered account.
+  // Registration must establish a fresh session token or require a clean sign-in.
+  clearAuthToken();
   const data = await apiFetchJson<AuthSessionResponse & {
     welcome_notification?: Record<string, any>;
     notifications?: Array<Record<string, any>>;
