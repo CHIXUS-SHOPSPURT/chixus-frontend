@@ -165,7 +165,7 @@ export const API_ENDPOINTS = {
   WS_TICKET: () => `${getBackendBaseUrl()}/api/ws/ticket`,
   INSPECTIONS_MEDIA_DELETE: (mediaId: string) =>
     `${getBackendBaseUrl()}/api/inspections/media/${encodeURIComponent(mediaId)}`,
-  USER_SEARCH: (id: string) => `${getBackendBaseUrl()}/api/users/search?id=${encodeURIComponent(id)}`,
+  USER_SEARCH: (query: string) => `${getBackendBaseUrl()}/api/users/search?q=${encodeURIComponent(query)}`,
   USERS_LIST: () => `${getBackendBaseUrl()}/api/users`,
   OPERATORS: () => `${getBackendBaseUrl()}/api/operators`,
   USER_PROFILE: (userId: string) => `${getBackendBaseUrl()}/api/users/profile/${encodeURIComponent(userId)}`,
