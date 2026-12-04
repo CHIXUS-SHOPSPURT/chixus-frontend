@@ -2858,8 +2858,20 @@ export function App() {
   const [userName, setUserName] = useState<string>(() => {
     try {
       const savedProfile = localStorage.getItem('chixus_current_user_profile');
+      const activeId = (localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
+        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
+        if (activeId && profileId && profileId !== activeId) {
+          // A cached profile belonging to another CHIXUS ID must never seed this session.
+          [
+            'chixus_current_user_profile', 'chixus_user_name_v7', 'chixus_headline_v7',
+            'chixus_user_location_v7', 'chixus_avatar_v7', 'chixus_cover_v7',
+            'chixus_summary_v7', 'chixus_experiences_v8', 'chixus_inspections_conducted_v8',
+            'chixus_faults_isolated_v8', 'chixus_scan_accuracy_v8'
+          ].forEach((key) => localStorage.removeItem(key));
+          return '';
+        }
         if (parsed.fullName) return parsed.fullName;
         if (parsed.username) return parsed.username;
       }
@@ -3738,7 +3750,7 @@ export function App() {
       try {
         reclaimLocalStorageSpace();
         const savedProfRaw = localStorage.getItem('chixus_current_user_profile');
-        const savedProf = savedProfRaw ? JSON.parse(savedProfRaw) : null;
+        let savedProf = savedProfRaw ? JSON.parse(savedProfRaw) : null;
         const activeId = (
           currentUserProfile?.secretId ||
           savedProf?.secretId ||
@@ -3748,6 +3760,9 @@ export function App() {
         )
           .trim()
           .toUpperCase();
+        if (savedProf && activeId && String(savedProf.secretId || '').trim().toUpperCase() !== activeId) {
+          savedProf = null;
+        }
 
         const idbLiveDir =
           (await localforage.getItem<Record<string, any>>('chixus_idb_live_operator_avatars_v3').catch(() => null)) || {};
