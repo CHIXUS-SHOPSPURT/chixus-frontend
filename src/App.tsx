@@ -3407,12 +3407,12 @@ export function App() {
     }
     // Keep enough source pixels for a crisp profile image on modern phone screens.
     // Never reduce an operator portrait to the old 160px thumbnail.
-    if (trimmed.length <= 80000) return trimmed;
-    const step1 = await compressImageDataUrl(trimmed, 512, 0.90).catch(() => trimmed);
-    if (step1.length <= 80000) return step1;
-    const step2 = await compressImageDataUrl(trimmed, 420, 0.86).catch(() => step1);
-    if (step2.length <= 80000) return step2;
-    return await compressImageDataUrl(trimmed, 320, 0.82).catch(() => step2);
+    if (trimmed.length <= 180000) return trimmed;
+    const step1 = await compressImageDataUrl(trimmed, 1024, 0.94).catch(() => trimmed);
+    if (step1.length <= 180000) return step1;
+    const step2 = await compressImageDataUrl(trimmed, 768, 0.91).catch(() => step1);
+    if (step2.length <= 180000) return step2;
+    return await compressImageDataUrl(trimmed, 640, 0.88).catch(() => step2);
   };
 
   // Helper to detect and strip unwanted auto-generated peer replies in normal human operator chats
@@ -3607,7 +3607,7 @@ export function App() {
         const lsDir = lsDirRaw ? JSON.parse(lsDirRaw) : {};
         const lsEntry = {
           id: myNodeId,
-          avatar: newAvatarDataUrl.length < 40000 ? newAvatarDataUrl : (backendSyncAvatar || newAvatarDataUrl),
+          avatar: backendSyncAvatar || newAvatarDataUrl,
           name: myCleanName,
           headline: sanitizeOperatorHeadline(myCleanHead),
           location: myCleanLoc,
