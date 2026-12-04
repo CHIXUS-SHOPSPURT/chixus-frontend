@@ -11938,6 +11938,54 @@ export function App() {
     }
   };
 
+  // Convert browser-recorded audio (often WebM/Opus on Android) to WAV.
+  // Gemini accepts WAV consistently, while WebM support varies between audio APIs.
+  const convertVoiceNoteToWavDataUrl = async (sourceBlob: Blob): Promise<string> => {
+    const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextCtor) throw new Error('Audio conversion is not supported in this browser.');
+    const audioContext: AudioContext = new AudioContextCtor();
+    try {
+      const decoded = await audioContext.decodeAudioData(await sourceBlob.arrayBuffer());
+      const sampleRate = decoded.sampleRate;
+      const frameCount = decoded.length;
+      const pcmBytes = new ArrayBuffer(44 + frameCount * 2);
+      const view = new DataView(pcmBytes);
+      const writeText = (offset: number, value: string) => {
+        for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+      };
+      writeText(0, 'RIFF');
+      view.setUint32(4, 36 + frameCount * 2, true);
+      writeText(8, 'WAVE');
+      writeText(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeText(36, 'data');
+      view.setUint32(40, frameCount * 2, true);
+      const channels = Array.from({ length: decoded.numberOfChannels }, (_, index) => decoded.getChannelData(index));
+      for (let i = 0; i < frameCount; i++) {
+        let sample = 0;
+        for (const channel of channels) sample += channel[i] || 0;
+        sample /= Math.max(1, channels.length);
+        sample = Math.max(-1, Math.min(1, sample));
+        view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      }
+      const bytes = new Uint8Array(pcmBytes);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+      }
+      return 'data:audio/wav;base64,' + btoa(binary);
+    } finally {
+      await audioContext.close().catch(() => {});
+    }
+  };
+
   const handleStopVoiceNoteRecording = (cancel = false): Promise<string | null> => {
     if (voiceTimerRef.current) {
       window.clearInterval(voiceTimerRef.current);
@@ -11985,22 +12033,33 @@ export function App() {
               resolve(null);
               return;
             }
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const dataUrl = typeof reader.result === 'string' ? reader.result : null;
-              if (!dataUrl || !dataUrl.startsWith('data:audio/') || !dataUrl.includes(';base64,')) {
+            convertVoiceNoteToWavDataUrl(blob).then((dataUrl) => {
+              if (!dataUrl.startsWith('data:audio/wav;base64,')) {
                 setChatVoiceNoteAttachment(null);
                 resolve(null);
                 return;
               }
               setChatVoiceNoteAttachment(dataUrl);
               resolve(dataUrl);
-            };
-            reader.onerror = () => {
-              setChatVoiceNoteAttachment(null);
-              resolve(null);
-            };
-            reader.readAsDataURL(blob);
+            }).catch(() => {
+              // Keep the original recording as a fallback if the browser cannot decode it.
+              const reader = new FileReader();
+              reader.onloadend = () => {
+                const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+                if (!dataUrl || !dataUrl.startsWith('data:audio/') || !dataUrl.includes(';base64,')) {
+                  setChatVoiceNoteAttachment(null);
+                  resolve(null);
+                  return;
+                }
+                setChatVoiceNoteAttachment(dataUrl);
+                resolve(dataUrl);
+              };
+              reader.onerror = () => {
+                setChatVoiceNoteAttachment(null);
+                resolve(null);
+              };
+              reader.readAsDataURL(blob);
+            });
           } else {
             setChatVoiceNoteAttachment(null);
             resolve(null);
