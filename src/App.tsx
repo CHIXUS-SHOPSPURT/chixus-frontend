@@ -26518,28 +26518,7 @@ export function App() {
                               <span>Edit Endorsements</span>
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleConnectAndNotify(peer.name)}
-                              style={{
-                                padding: '6px 14px',
-                                borderRadius: '6px',
-                                background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                                border: 'none',
-                                color: '#ffffff',
-                                fontSize: '11px',
-                                fontFamily: 'monospace',
-                                fontWeight: 'bold',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                boxShadow: '0 2px 8px rgba(5, 150, 105, 0.3)'
-                              }}
-                            >
-                              <UserCheck style={{ width: '12px', height: '12px' }} />
-                              <span>Connect to Endorse</span>
-                            </button>
+                            <span style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace' }}>Find this operator in Search to send a connection request.</span>
                           )}
                         </div>
                       ) : (
@@ -27165,7 +27144,7 @@ export function App() {
                     {/* Interactive Action Controls */}
                     {!isSelfNode && (
                       <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                        {!isNodeConnected && !isNodeConnectionPending && (
+                        {false && !isNodeConnected && !isNodeConnectionPending && (
                           <button
                             type="button"
                             onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
@@ -28415,7 +28394,7 @@ export function App() {
                           isConnectedToUser(selectedPeerProfile.name, peerOpId) ||
                           sentLinkRequests.includes(selectedPeerProfile.name) ||
                           (peerOpId ? sentLinkRequests.includes(peerOpId) : false);
-                        if (isOwnPeer || isAlreadyLinkedOrSent) return null;
+                        if (true || isOwnPeer || isAlreadyLinkedOrSent) return null;
                         return (
                           <button
                             type="button"
