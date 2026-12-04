@@ -14906,6 +14906,10 @@ export function App() {
                     setShowRecoveryModal(false);
                     setRecoverySuccessMsg('');
                     setRecoveryErrorMsg('');
+                    setRecoveryStep('verify');
+                    setRecoveryResetCode('');
+                    setRecoveryNewPassword('');
+                    setRecoveryConfirmPassword('');
                   }}
                   style={{
                     flex: '0 0 auto',
