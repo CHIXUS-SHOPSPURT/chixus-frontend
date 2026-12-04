@@ -3404,7 +3404,7 @@ export function App() {
         }
       }
     } catch {}
-    candidates.push(fallbackAvatar);
+    if (!cleanId) candidates.push(fallbackAvatar);
     return pickBestAvatar(...candidates) || defaultBlankOperatorAvatar;
   };
 
@@ -6933,6 +6933,9 @@ export function App() {
       return false;
     })?.avatar;
 
+    const cachedPeerForTarget = peerProfiles[targetName || ''];
+    const cachedPeerId = String(cachedPeerForTarget?.verifiedId || cachedPeerForTarget?.id || '').trim().toUpperCase();
+    const cachedPeerAvatar = !cleanTargetId || cachedPeerId === cleanTargetId ? cachedPeerForTarget?.avatar : '';
     const bestAvatar =
       pickBestAvatar(
         liveDirEntry?.avatar,
@@ -6942,7 +6945,7 @@ export function App() {
         vault?.avatarUrl,
         matchedReg?.avatarUrl,
         postAv,
-        peerProfiles[targetName || '']?.avatar
+        cachedPeerAvatar
       ) || defaultBlankOperatorAvatar;
 
     let bestCover = '';
@@ -7284,6 +7287,7 @@ export function App() {
     }
 
     const peer = peerProfiles[cleanAuthorName];
+    const matchedPeer = peer && (!cleanTargetId || String((peer as any).verifiedId || (peer as any).id || '').trim().toUpperCase() === cleanTargetId) ? peer : null;
     const matchedFromSearch =
       nodeSearchResult &&
       ((cleanTargetId && (nodeSearchResult.operator_id || '').toUpperCase() === cleanTargetId) ||
@@ -7301,22 +7305,22 @@ export function App() {
         (!cleanTargetId && (p.author || '').trim().toLowerCase() === lowerAuth)
     );
 
-    const hasInstantPreview = Boolean(peer || matchedFromSearch || matchedFromReq || matchedFromPost || cleanAuthorName);
+    const hasInstantPreview = Boolean(matchedPeer || matchedFromSearch || matchedFromReq || matchedFromPost || cleanAuthorName);
     setIsPeerProfileLoading(!hasInstantPreview);
 
     const initialTargetId =
-      cleanTargetId || matchedFromSearch?.operator_id || matchedFromReq?.username || matchedFromPost?.authorId || (peer as any)?.verifiedId || '';
+      cleanTargetId || matchedFromSearch?.operator_id || matchedFromReq?.username || matchedFromPost?.authorId || (matchedPeer as any)?.verifiedId || '';
 
     const initialAv =
       pickBestAvatar(
         matchedFromSearch?.avatar_url || matchedFromSearch?.avatar,
         matchedFromReq?.avatar,
-        peer?.avatar,
+        matchedPeer?.avatar,
         matchedFromPost?.avatar
       ) || defaultBlankOperatorAvatar;
 
     const initialHeadline = sanitizeOperatorHeadline(
-      matchedFromSearch?.headline || matchedFromReq?.role || peer?.headline || peer?.badge || matchedFromPost?.badge || ''
+      matchedFromSearch?.headline || matchedFromReq?.role || matchedPeer?.headline || matchedPeer?.badge || matchedFromPost?.badge || ''
     );
 
     const initialProfileData = {
@@ -7333,18 +7337,18 @@ export function App() {
         : matchedFromSearch?.faults !== undefined
         ? formatNumber(matchedFromSearch.faults)
         : '0',
-      aiScanAccuracy: peer?.aiScanAccuracy || (matchedFromSearch?.accuracy ? `${matchedFromSearch.accuracy}` : '0.0%'),
-      location: matchedFromSearch?.location || matchedFromReq?.location || peer?.location || '',
+      aiScanAccuracy: matchedPeer?.aiScanAccuracy || (matchedFromSearch?.accuracy ? `${matchedFromSearch.accuracy}` : '0.0%'),
+      location: matchedFromSearch?.location || matchedFromReq?.location || matchedPeer?.location || '',
       headline: initialHeadline,
-      summary: peer?.summary || '',
-      cover: peer?.cover || metallicBanner,
+      summary: matchedPeer?.summary || '',
+      cover: matchedPeer?.cover || metallicBanner,
       company: '',
-      experiences: peer?.experiences || [],
+      experiences: matchedPeer?.experiences || [],
       operator_id: initialTargetId,
-      isPublic: (peer as any)?.isPublic !== false,
-      showContactInfo: Boolean((peer as any)?.showContactInfo),
-      showInspectionCounts: (peer as any)?.showInspectionCounts !== false,
-      isIdPublic: (peer as any)?.isIdPublic !== false
+      isPublic: (matchedPeer as any)?.isPublic !== false,
+      showContactInfo: Boolean((matchedPeer as any)?.showContactInfo),
+      showInspectionCounts: (matchedPeer as any)?.showInspectionCounts !== false,
+      isIdPublic: (matchedPeer as any)?.isIdPublic !== false
     };
     setSelectedPeerProfile(initialProfileData);
 
@@ -7367,7 +7371,7 @@ export function App() {
           const resolvedExperiences =
             Array.isArray(resolved.experiences) && resolved.experiences.length > 0
               ? resolved.experiences
-              : peer?.experiences || [];
+              : matchedPeer?.experiences || [];
           const cleanResolvedHeadline = sanitizeOperatorHeadline(resolved.headline || initialProfileData.headline);
           const fullProfileData = {
             name: resolved.name,
