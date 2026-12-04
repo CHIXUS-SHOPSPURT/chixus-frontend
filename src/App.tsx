@@ -21411,6 +21411,21 @@ export function App() {
                         {nodeSearchResult.name}
                       </button>
 
+                      {sanitizeOperatorHeadline(nodeSearchResult.headline) ? (
+                        <div
+                          style={{
+                            fontSize: '11.5px',
+                            color: darkModeTheme ? '#cbd5e1' : '#334155',
+                            fontFamily: 'monospace',
+                            fontWeight: 600,
+                            lineHeight: 1.4,
+                            wordBreak: 'break-word'
+                          }}
+                        >
+                          {sanitizeOperatorHeadline(nodeSearchResult.headline)}
+                        </div>
+                      ) : null}
+
                       {nodeSearchResult.location && (
                         <div
                           style={{
