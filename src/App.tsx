@@ -3767,66 +3767,6 @@ export function App() {
         const idbLiveDir =
           (await localforage.getItem<Record<string, any>>('chixus_idb_live_operator_avatars_v3').catch(() => null)) || {};
 
-        // 1. Resolve Chinaza Joseph's custom avatar (if updated) without overwriting newer updates
-        const liveChinazaAv = idbLiveDir['CHI-7649-NG']?.avatar || idbLiveDir['CHI-4591-NG']?.avatar;
-        const idb7649 = await localforage.getItem<string>('chixus_idb_avatar_v2_CHI-7649-NG').catch(() => null);
-        const idb4591 = await localforage.getItem<string>('chixus_idb_avatar_v2_CHI-4591-NG').catch(() => null);
-        const legacyAv = await localforage.getItem<string>('chixus_idb_avatar_v1').catch(() => null);
-        const old7649 = await localforage.getItem<string>('chixus_idb_avatar_CHI-7649-NG').catch(() => null);
-        const old4591 = await localforage.getItem<string>('chixus_idb_avatar_CHI-4591-NG').catch(() => null);
-
-        let chinazaBestAv =
-          [liveChinazaAv, idb7649, idb4591, legacyAv, old7649, old4591].find((a) => isRealCustomAvatar(a)) || '';
-
-        if (!chinazaBestAv) {
-          try {
-            const cRes = await fetch(API_ENDPOINTS.USER_PROFILE('CHI-7649-NG'), {
-              headers: getAuthHeaders()
-            });
-            const cData = cRes.ok ? await cRes.json().catch(() => null) : null;
-            const profObj = cData?.profile || cData?.user || cData;
-            const dbAv = profObj?.avatar || profObj?.avatar_url || profObj?.avatarUrl;
-            if (isRealCustomAvatar(dbAv)) {
-              chinazaBestAv = dbAv;
-            }
-          } catch {}
-        }
-        if (!chinazaBestAv) {
-          chinazaBestAv = chinazaAvatar;
-        }
-
-        const legacyCov = await localforage.getItem<string>('chixus_idb_cover_v1').catch(() => null);
-        const chinazaBestCov =
-          (await localforage.getItem<string>('chixus_idb_cover_v2_CHI-7649-NG').catch(() => null)) ||
-          (await localforage.getItem<string>('chixus_idb_cover_CHI-7649-NG').catch(() => null)) ||
-          (legacyCov && legacyCov.startsWith('data:') ? legacyCov : null) ||
-          metallicBanner;
-
-        if (isRealCustomAvatar(chinazaBestAv)) {
-          await localforage.setItem('chixus_idb_avatar_v2_CHI-7649-NG', chinazaBestAv).catch(() => {});
-          await localforage.setItem('chixus_idb_avatar_v2_CHI-4591-NG', chinazaBestAv).catch(() => {});
-        }
-
-        setPeerProfiles((prev) => ({
-          ...prev,
-          'Chinaza Joseph': {
-            ...(prev['Chinaza Joseph'] || {}),
-            id: 'CHI-7649-NG',
-            verifiedId: 'CHI-7649-NG',
-            name: 'Chinaza Joseph',
-            badge: prev['Chinaza Joseph']?.badge || '',
-            avatar: chinazaBestAv,
-            cover: chinazaBestCov,
-            inspectionsConducted: prev['Chinaza Joseph']?.inspectionsConducted || 0,
-            faultsIsolated: prev['Chinaza Joseph']?.faultsIsolated || 0,
-            aiScanAccuracy: prev['Chinaza Joseph']?.aiScanAccuracy || '0.0%',
-            location: prev['Chinaza Joseph']?.location || 'Benin City, Nigeria',
-            headline: prev['Chinaza Joseph']?.headline || '',
-            summary: prev['Chinaza Joseph']?.summary || '',
-            company: ''
-          }
-        }));
-
         // 2. Hydrate the current active account strictly from its own per-account vault + IndexedDB + REST profile
         if (activeId) {
           let sqlUserRow: any = null;
