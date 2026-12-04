@@ -9257,36 +9257,10 @@ export function App() {
     };
   }, [onboardStage, userName, currentUserProfile?.secretId, generatedSecretID, isNotificationsModalOpen, isConnectionRequestsModalOpen]);
 
-  // Toggle Connect / Follow Peer
+  // A peer becomes connected only after the recipient accepts the request.
   const handleToggleConnectPeer = (peerName: string) => {
     if (!requireAuthForAction('feed', 'connect_peer')) return;
-    sound.playSuccess();
-    const isCurrentlyConnected = peerProfiles[peerName]?.isConnected;
-    if (!isCurrentlyConnected) {
-      handleSendLinkRequest(peerName);
-    }
-    setPeerProfiles((prev) => {
-      const target = prev[peerName];
-      if (!target) return prev;
-      const nextConnected = !target.isConnected;
-      const currentMeshCount = target.meshLinksCount ?? 0;
-      const nextMeshLinks = nextConnected ? currentMeshCount + 1 : Math.max(0, currentMeshCount - 1);
-      return {
-        ...prev,
-        [peerName]: {
-          ...target,
-          isConnected: nextConnected,
-          meshLinksCount: nextMeshLinks
-        }
-      };
-    });
-
-    const isNowConnected = !peerProfiles[peerName]?.isConnected;
-    triggerToast(
-      isNowConnected
-        ? `🎉 Connected with ${peerName}! Telemetry node linked.`
-        : `Node link with ${peerName} removed.`
-    );
+    if (!isConnectedToUser(peerName)) handleSendLinkRequest(peerName);
   };
 
   // Direct Message Peer -> switch to Direct Chat
@@ -9348,14 +9322,6 @@ export function App() {
       }
     }
     if (
-      sentLinkRequests.some((s) => {
-        const sc = String(s || '').trim();
-        return (cleanName && sc.toLowerCase() === cleanName) || (cleanId && sc.toUpperCase() === cleanId);
-      })
-    ) {
-      return true;
-    }
-    if (
       contacts.some(
         (c) =>
           (cleanName && c.name.trim().toLowerCase() === cleanName) ||
@@ -9390,24 +9356,10 @@ export function App() {
     return false;
   };
 
-  // Quick Connect Node Action
+  // A request is not a completed connection; wait for the recipient to accept it.
   const handleConnectAndNotify = (targetName: string, explicitTargetId?: string) => {
     if (!requireAuthForAction('feed', 'connect_peer')) return;
     handleSendLinkRequest(targetName, explicitTargetId);
-    setPeerProfiles((prev) => {
-      const existing = prev[targetName];
-      if (existing) {
-        return {
-          ...prev,
-          [targetName]: {
-            ...existing,
-            isConnected: true,
-            meshLinksCount: (existing.meshLinksCount || 120) + 1
-          }
-        };
-      }
-      return prev;
-    });
   };
 
   // Open Structured Endorsement Modal (LinkedIn-Style)
@@ -16456,18 +16408,7 @@ export function App() {
                             </button>
                           )}
 
-                          {!isMyOwnPost && !isConnectedToUser(displayPostAuthor, post.authorId) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!requireAuthForAction('feed', 'connect_peer')) return;
-                                openPeerProfile(displayPostAuthor, post.authorId);
-                              }}
-                              className="tactical-emerald-capsule rounded-full border border-sky-400/45 bg-blue-600/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-sky-300 cursor-pointer"
-                            >
-                              {tr('+ Connect', userPreferences.language)}
-                            </button>
-                          )}
+
 
                           <button
                             type="button"
@@ -21112,7 +21053,7 @@ export function App() {
                     }}
                   >
                     <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                    {tr('VERIFIED HYBRID NETWORK', userPreferences.language)}
+                    {tr('NETWORK', userPreferences.language)}
                   </div>
                 </div>
 
@@ -21726,7 +21667,7 @@ export function App() {
                         letterSpacing: '0.5px'
                       }}
                     >
-                      0 Node Handshakes Initialized
+                      No Connection Requests Yet
                     </div>
                     <p
                       style={{
@@ -21738,7 +21679,7 @@ export function App() {
                         lineHeight: 1.6
                       }}
                     >
-                      0 Node Handshakes Initialized. Use the search input box above to query live global operators on the network.
+                      This counter tracks connection requests, not registered users. Search above by CHIXUS ID to find an operator and open their profile.
                     </p>
                   </div>
 
