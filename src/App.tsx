@@ -12013,43 +12013,32 @@ export function App() {
       }
 
       const initialSteps: Array<{ id: string; label: string; detail: string; status: 'done' | 'active' | 'pending' }> = [
-        {
-          id: 'step-1',
-          label: attachedImg
-            ? 'Understanding the attached image'
-            : attachedFile
-            ? `Reading attached file: ${attachedFile.name}`
-            : attachedAudio
-            ? 'Processing your voice note'
-            : 'Understanding your question',
-          detail: cleanChatText
-            ? `"${cleanChatText.slice(0, 48)}${cleanChatText.length > 48 ? '...' : ''}"`
-            : 'Reading the message and available attachments',
-          status: 'active'
-        },
-        {
-          id: 'step-2',
-          label: 'Processing with CHIXUS AI',
-          detail: 'Sending the request and waiting for the assistant response',
-          status: 'pending'
-        },
-        {
-          id: 'step-3',
-          label: 'Preparing your answer',
-          detail: 'Formatting the returned response for this conversation',
-          status: 'pending'
-        }
+        { id: 'step-1', label: attachedImg ? 'Preparing image' : attachedFile ? `Preparing file: ${attachedFile.name}` : attachedAudio ? 'Preparing voice note' : 'Preparing message', detail: 'Preparing the actual attachment data', status: 'active' },
+        { id: 'step-2', label: 'Sending to CHIXUS', detail: 'Waiting for the network upload to begin', status: 'pending' },
+        { id: 'step-3', label: 'Qorvex / Gemini processing', detail: 'Waiting for upload completion and the real server response', status: 'pending' },
+        { id: 'step-4', label: 'Receiving answer', detail: 'Waiting for CHIXUS to return the result', status: 'pending' }
       ];
       setQorvexThinkingSteps(initialSteps);
       setIsChixusAiTyping(true);
 
-      const liveContext = buildLiveAppContext();
-      setQorvexThinkingSteps((prev) =>
-        prev.map((step, idx) => ({
+      const updateQorvexProgress = (
+        stage: 'preparing' | 'uploading' | 'processing' | 'received' | 'failed',
+        progress?: number,
+        detail?: string
+      ) => {
+        const activeIndex = stage === 'preparing' ? 0 : stage === 'uploading' ? 1 : stage === 'processing' ? 2 : stage === 'received' ? 3 : 2;
+        setQorvexThinkingSteps((prev) => prev.map((step, idx) => ({
           ...step,
-          status: idx === 0 ? 'done' as const : idx === 1 ? 'active' as const : 'pending' as const
-        }))
-      );
+          status: idx < activeIndex ? 'done' : idx === activeIndex ? 'active' : 'pending',
+          detail: idx === activeIndex && detail
+            ? detail
+            : idx === 1 && stage === 'uploading' && typeof progress === 'number'
+              ? `Uploading attachment: ${progress}%`
+              : step.detail
+        })));
+      };
+
+      const liveContext = buildLiveAppContext();
       const promptForAi =
         cleanChatText ||
         (attachedAudioTrans
@@ -12070,7 +12059,8 @@ export function App() {
           liveContext,
           attachedImg,
           attachedFile,
-          attachedAudio
+          attachedAudio,
+          updateQorvexProgress
         );
         setQorvexThinkingSteps((prev) =>
           prev.map((step, idx) => ({
