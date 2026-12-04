@@ -13,15 +13,15 @@ export const OperatorProfileView: React.FC<OperatorProfileViewProps> = ({
   inspectionHistory,
   onDisconnect,
 }) => {
-  const [testPin, setTestPin] = useState('');
-  const [pinVerificationStatus, setPinVerificationStatus] = useState<'idle' | 'success' | 'fail'>('idle');
+  const [testPassword, setTestPassword] = useState('');
+  const [passwordVerificationStatus, setPasswordVerificationStatus] = useState<'idle' | 'success' | 'fail'>('idle');
 
-  const handleVerifyPin = (e: React.FormEvent) => {
+  const handleVerifyPassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (testPin === operator.fourDigitCode) {
-      setPinVerificationStatus('success');
+    if (testPassword === operator.password) {
+      setPasswordVerificationStatus('success');
     } else {
-      setPinVerificationStatus('fail');
+      setPasswordVerificationStatus('fail');
     }
   };
 
@@ -68,7 +68,7 @@ export const OperatorProfileView: React.FC<OperatorProfileViewProps> = ({
               <span>CHIXUS LAW STATUS: VERIFIED & COMPLIANT</span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              This node has executed the solemn covenant of the Chixus Law. Operator holds absolute custody of their non-replaceable 4-digit code. Zero centralized resets can ever be executed against this node.
+              This node has executed the solemn covenant of the Chixus Law. Operator holds absolute custody of their account password. Password resets are available through the registered email address.
             </p>
           </div>
         </div>
@@ -105,13 +105,13 @@ export const OperatorProfileView: React.FC<OperatorProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Sovereign 4-Digit Key Non-Custodial Verification Widget */}
+      {/* Account Password Verification Widget */}
       <div className="tactical-surface tactical-beveled-frame rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-amber-400" />
             <h2 className="text-sm font-semibold text-white font-mono">
-              Sovereign 4-Digit Code Security Seal
+              Account Password Security
             </h2>
           </div>
           <span className="tactical-capsule-badge text-[10px] font-mono px-2 py-0.5">
@@ -120,19 +120,19 @@ export const OperatorProfileView: React.FC<OperatorProfileViewProps> = ({
         </div>
 
         <p className="text-xs text-slate-300 font-mono leading-relaxed">
-          In accordance with the Chixus Law, your 4-digit code (such as your birth year) is cryptographically locked to your node. Test your memory below to verify your sovereign authorization PIN.
+          Your account password must contain at least 8 characters. Use the password you created for this account.
         </p>
 
-        <form onSubmit={handleVerifyPin} className="flex flex-col sm:flex-row items-center gap-3">
+        <form onSubmit={handleVerifyPassword} className="flex flex-col sm:flex-row items-center gap-3">
           <input
             type="password"
-            maxLength={4}
-            value={testPin}
+            minLength={8}
+            value={testPassword}
             onChange={(e) => {
-              setTestPin(e.target.value.replace(/\D/g, '').slice(0, 4));
-              setPinVerificationStatus('idle');
+              setTestPassword(e.target.value);
+              setPasswordVerificationStatus('idle');
             }}
-            placeholder="Verify 4-digit PIN"
+            placeholder="Enter account password"
             className="tactical-inset-input w-full sm:w-48 px-3.5 py-2 rounded-lg text-sm text-slate-100 placeholder-slate-600 font-mono text-center tracking-widest"
           />
           <button
@@ -143,17 +143,17 @@ export const OperatorProfileView: React.FC<OperatorProfileViewProps> = ({
           </button>
         </form>
 
-        {pinVerificationStatus === 'success' && (
+        {passwordVerificationStatus === 'success' && (
           <div className="p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/40 flex items-center gap-2 text-xs font-mono text-emerald-300">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>AUTHORIZATION CONFIRMED: Sovereign memory intact. Your 4-digit key matches perfectly.</span>
+            <span>AUTHORIZATION CONFIRMED: Your account password matches.</span>
           </div>
         )}
 
-        {pinVerificationStatus === 'fail' && (
+        {passwordVerificationStatus === 'fail' && (
           <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 flex items-center gap-2 text-xs font-mono text-red-300">
             <Lock className="w-4 h-4 text-red-400 shrink-0" />
-            <span>MISMATCH: The entered code does not match. Remember the Chixus Law: credentials cannot be replaced!</span>
+            <span>MISMATCH: The entered password does not match. Use password recovery if you have forgotten it.</span>
           </div>
         )}
       </div>
