@@ -27121,30 +27121,32 @@ export function App() {
                     {/* Interactive Action Controls */}
                     {!isSelfNode && (
                       <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
-                          style={{
-                            flex: 1,
-                            padding: '10px 12px',
-                            borderRadius: '8px',
-                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                            border: 'none',
-                            color: '#ffffff',
-                            fontSize: '11px',
-                            fontWeight: 'bold',
-                            fontFamily: 'monospace',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                            cursor: 'pointer',
-                            boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)'
-                          }}
-                        >
-                          <UserCheck style={{ width: '14px', height: '14px' }} />
-                          <span>{isNodeConnected ? 'Connected ✓' : 'Connect Node'}</span>
-                        </button>
+                        {!isNodeConnected && (
+                          <button
+                            type="button"
+                            onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
+                            style={{
+                              flex: 1,
+                              padding: '10px 12px',
+                              borderRadius: '8px',
+                              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                              border: 'none',
+                              color: '#ffffff',
+                              fontSize: '11px',
+                              fontWeight: 'bold',
+                              fontFamily: 'monospace',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                              cursor: 'pointer',
+                              boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)'
+                            }}
+                          >
+                            <UserCheck style={{ width: '14px', height: '14px' }} />
+                            <span>Connect Node</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -28360,11 +28362,11 @@ export function App() {
                           !isGuestMode &&
                           ((peerOpId && getMyActiveNodeId() === peerOpId) ||
                             (userName && selectedPeerProfile.name.toLowerCase() === userName.trim().toLowerCase()));
-                        if (isOwnPeer) return null;
                         const isAlreadyLinkedOrSent =
                           isConnectedToUser(selectedPeerProfile.name, peerOpId) ||
                           sentLinkRequests.includes(selectedPeerProfile.name) ||
                           (peerOpId ? sentLinkRequests.includes(peerOpId) : false);
+                        if (isOwnPeer || isAlreadyLinkedOrSent) return null;
                         return (
                           <button
                             type="button"
