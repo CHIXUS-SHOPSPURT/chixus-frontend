@@ -43,13 +43,13 @@ export const EnrollmentView: React.FC<EnrollmentViewProps> = ({
       return;
     }
 
-    if (code.length !== 4 || !/^\d{4}$/.test(code)) {
-      setError('Your Sovereign Code must be exactly 4 digits (e.g. birth year: 1996, 2002).');
+    if (code.length < 8) {
+      setError('Your password must be at least 8 characters long.');
       return;
     }
 
     if (code !== confirmCode) {
-      setError('The 4-digit Sovereign Codes do not match. Please re-enter carefully.');
+      setError('The passwords do not match. Please re-enter carefully.');
       return;
     }
 
@@ -57,7 +57,7 @@ export const EnrollmentView: React.FC<EnrollmentViewProps> = ({
 
     const newOperator: Operator = {
       nodeId: nodeId.trim().toUpperCase(),
-      fourDigitCode: code,
+      password: code,
       sector,
       avatarSeed,
       createdAt: new Date().toISOString(),
@@ -97,18 +97,18 @@ export const EnrollmentView: React.FC<EnrollmentViewProps> = ({
             Node Enrollment
           </h1>
           <p className="text-xs sm:text-sm text-slate-300">
-            Mint your sovereign operator identifier and lock your immutable 4-digit code.
+            Create your operator identifier and secure it with a password of at least 8 characters.
           </p>
         </div>
 
-        {/* Invariable 4-Digit Reminder Box */}
+        {/* Password Requirement */}
         <div className="mb-6 p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-1.5">
           <div className="flex items-center gap-2 text-amber-300 text-xs font-mono font-semibold">
             <Key className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>IMMUTABLE 4-DIGIT CODE REQUIREMENT</span>
+            <span>PASSWORD REQUIREMENT</span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Enter a <strong>four-digit code</strong> (such as your birth year or any unforgettable four-digit sequence). Under the Chixus Law, this code will never be replaced, reset, or altered once registered.
+            Create a password with at least 8 characters. You can securely reset it later through your registered email address.
           </p>
         </div>
 
@@ -162,37 +162,37 @@ export const EnrollmentView: React.FC<EnrollmentViewProps> = ({
             </select>
           </div>
 
-          {/* 4-Digit Sovereign Code & Confirmation */}
+          {/* Password & Confirmation */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-mono text-slate-300 mb-1.5">
-                4-Digit Sovereign Code
+                Password (8+ characters)
               </label>
               <input
                 type="password"
-                inputMode="numeric"
-                maxLength={4}
+                minLength={8}
+                maxLength={128}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="e.g. 1998"
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Create a password"
                 className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/90 border border-slate-700/80 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 font-mono tracking-widest text-center transition-colors"
               />
               <span className="text-[10px] text-slate-400 font-mono block mt-1">
-                4 numeric digits (e.g. birth year)
+                At least 8 characters
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-mono text-slate-300 mb-1.5">
-                Confirm 4-Digit Code
+                Confirm Password
               </label>
               <input
                 type="password"
                 inputMode="numeric"
                 maxLength={4}
                 value={confirmCode}
-                onChange={(e) => setConfirmCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="Re-enter 4 digits"
+                onChange={(e) => setConfirmCode(e.target.value)}
+                placeholder="Re-enter password"
                 className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/90 border border-slate-700/80 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 font-mono tracking-widest text-center transition-colors"
               />
               <span className="text-[10px] text-slate-400 font-mono block mt-1">
@@ -241,7 +241,7 @@ export const EnrollmentView: React.FC<EnrollmentViewProps> = ({
               <span>{isSubmitting ? 'Minting Node...' : 'Mint Sovereign Node & Enter Matrix'}</span>
             </button>
             <p className="text-[11px] text-slate-400 text-center font-mono mt-2">
-              By minting this node, you seal your 4-digit code under the Chixus Law.
+              Use your registered email address if you ever need to reset your password.
             </p>
           </div>
         </form>
