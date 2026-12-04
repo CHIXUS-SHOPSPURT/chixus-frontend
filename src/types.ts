@@ -1,6 +1,6 @@
 export interface Operator {
   nodeId: string;
-  fourDigitCode: string; // The irreversible 4-digit code (birth year or unforgettable PIN)
+  password: string; // Account password; minimum 8 characters
   sector: string;
   avatarSeed: string;
   createdAt: string;
