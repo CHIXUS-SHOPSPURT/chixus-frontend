@@ -21745,7 +21745,7 @@ export function App() {
                         letterSpacing: '0.5px'
                       }}
                     >
-                      No Connection Requests Yet
+                      No connection requests yet
                     </div>
                     <p
                       style={{
@@ -21757,7 +21757,7 @@ export function App() {
                         lineHeight: 1.6
                       }}
                     >
-                      No connection requests yet. Search above by CHIXUS ID to find someone on CHIXUS.
+                      This means you have not received any connection requests yet. Search above by CHIXUS ID, name, or location to find an operator.
                     </p>
                   </div>
 
@@ -26984,7 +26984,7 @@ export function App() {
                             </span>
                           </div>
 
-                          {selectedUserNode.name !== userName ? (
+                          {selectedUserNode.name !== userName && activeTab !== 'feed' ? (
                             <div
                               style={{
                                 display: 'flex',
@@ -28219,7 +28219,7 @@ export function App() {
                           </span>
                         </div>
 
-                        {selectedPeerProfile.name.toLowerCase() !== userName.toLowerCase() ? (
+                        {selectedPeerProfile.name.toLowerCase() !== userName.toLowerCase() && activeTab !== 'feed' ? (
                           <div
                             style={{
                               display: 'flex',
