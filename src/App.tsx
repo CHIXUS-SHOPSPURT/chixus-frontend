@@ -6557,6 +6557,7 @@ export function App() {
     size?: number;
   } | null>(null);
   const [chatVoiceNoteAttachment, setChatVoiceNoteAttachment] = useState<string | null>(null);
+  const [chatAttachmentProcessing, setChatAttachmentProcessing] = useState<string>('');
   const [chatVoiceNoteTranscript, setChatVoiceNoteTranscript] = useState<string>('');
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState<boolean>(false);
   const [isRecordingVoiceNote, setIsRecordingVoiceNote] = useState<boolean>(false);
@@ -11742,6 +11743,7 @@ export function App() {
   };
 
   const handleStopVoiceNoteRecording = (cancel = false): Promise<string | null> => {
+    if (!cancel) setChatAttachmentProcessing('Preparing voice note…');
     if (voiceTimerRef.current) {
       window.clearInterval(voiceTimerRef.current);
       voiceTimerRef.current = null;
@@ -11769,6 +11771,10 @@ export function App() {
     }
 
     return new Promise<string | null>((resolve) => {
+      const finishVoicePreparation = (value: string | null) => {
+        setChatAttachmentProcessing('');
+        resolve(value);
+      };
       const rec = mediaRecorderRef.current;
       if (rec && rec.state !== 'inactive') {
         rec.onstop = () => {
@@ -11779,23 +11785,23 @@ export function App() {
             ).split(';')[0].trim().toLowerCase();
             if (!actualMimeType.startsWith('audio/')) {
               setChatVoiceNoteAttachment(null);
-              resolve(null);
+              finishVoicePreparation(null);
               return;
             }
             const blob = new Blob(audioChunksRef.current, { type: actualMimeType });
             if (!blob.size) {
               setChatVoiceNoteAttachment(null);
-              resolve(null);
+              finishVoicePreparation(null);
               return;
             }
             convertVoiceNoteToWavDataUrl(blob).then((dataUrl) => {
               if (!dataUrl.startsWith('data:audio/wav;base64,')) {
                 setChatVoiceNoteAttachment(null);
-                resolve(null);
+                finishVoicePreparation(null);
                 return;
               }
               setChatVoiceNoteAttachment(dataUrl);
-              resolve(dataUrl);
+              finishVoicePreparation(dataUrl);
             }).catch(() => {
               // Keep the original recording as a fallback if the browser cannot decode it.
               const reader = new FileReader();
@@ -11803,32 +11809,32 @@ export function App() {
                 const dataUrl = typeof reader.result === 'string' ? reader.result : null;
                 if (!dataUrl || !dataUrl.startsWith('data:audio/') || !dataUrl.includes(';base64,')) {
                   setChatVoiceNoteAttachment(null);
-                  resolve(null);
+                  finishVoicePreparation(null);
                   return;
                 }
                 setChatVoiceNoteAttachment(dataUrl);
-                resolve(dataUrl);
+                finishVoicePreparation(dataUrl);
               };
               reader.onerror = () => {
                 setChatVoiceNoteAttachment(null);
-                resolve(null);
+                finishVoicePreparation(null);
               };
               reader.readAsDataURL(blob);
             });
           } else {
             setChatVoiceNoteAttachment(null);
-            resolve(null);
+            finishVoicePreparation(null);
           }
         };
         try {
           rec.stop();
         } catch {
           setChatVoiceNoteAttachment(null);
-          resolve(null);
+          finishVoicePreparation(null);
         }
       } else {
         setChatVoiceNoteAttachment(null);
-        resolve(null);
+        finishVoicePreparation(null);
       }
     });
   };
@@ -15087,13 +15093,13 @@ export function App() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
+            setChatAttachmentProcessing('Preparing image…');
             void compressImageFile(file, 1600, 0.86).then((compressed) => {
-              if (compressed) {
-                setChatImageAttachment(compressed);
-              } else {
-                triggerToast('Could not process this image in the browser. Try a JPG or PNG image.');
-              }
-            });
+              if (compressed) setChatImageAttachment(compressed);
+              else triggerToast('Could not process this image in the browser. Try a JPG or PNG image.');
+            }).catch(() => {
+              triggerToast('Could not prepare this image. Please try another image.');
+            }).finally(() => setChatAttachmentProcessing(''));
           }
           e.target.value = '';
         }}
@@ -15107,10 +15113,17 @@ export function App() {
           const file = e.target.files?.[0];
           e.target.value = '';
           if (!file) return;
+          setChatAttachmentProcessing(`Reading file: ${file.name}…`);
           triggerToast(`📁 Reading contents inside ${file.name}...`);
-          const extracted = await extractFileAttachmentForAi(file);
-          setChatFileAttachment(extracted);
-          triggerToast(`✅ Ready: ${file.name} loaded for AI reading!`);
+          try {
+            const extracted = await extractFileAttachmentForAi(file);
+            setChatFileAttachment(extracted);
+            triggerToast(`✅ Ready: ${file.name} loaded for AI reading!`);
+          } catch {
+            triggerToast(`Could not read ${file.name}. Please try another file.`);
+          } finally {
+            setChatAttachmentProcessing('');
+          }
         }}
       />
       {authPromptModal?.isOpen && (
@@ -20203,6 +20216,11 @@ export function App() {
                         </div>
                       )}
 
+                      {chatAttachmentProcessing && (
+                        <div style={{ width: '100%', color: '#fbbf24', fontSize: '12px', fontFamily: 'monospace', padding: '2px 0' }}>
+                          ⏳ {chatAttachmentProcessing}
+                        </div>
+                      )}
                       {chatImageAttachment && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -20217,7 +20235,7 @@ export function App() {
                                 border: '1px solid #38bdf8'
                               }}
                             />
-                            <span style={{ fontSize: '16px' }}>📷</span>
+                            <span style={{ fontSize: '12px', color: '#34d399', fontFamily: 'monospace' }}>📷 Image ready to send</span>
                           </div>
                           <button
                             type="button"
@@ -20240,7 +20258,7 @@ export function App() {
                       {chatVoiceNoteAttachment && !isRecordingVoiceNote && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontSize: '18px' }}>🎤</span>
+                            <span style={{ fontSize: '12px', color: '#34d399', fontFamily: 'monospace' }}>🎤 Voice note ready</span>
                             <audio controls src={chatVoiceNoteAttachment} style={{ height: '30px', maxWidth: '210px' }} />
                           </div>
                           <button
@@ -20271,6 +20289,7 @@ export function App() {
                             <span style={{ maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {chatFileAttachment.name}
                             </span>
+                            <span style={{ color: '#34d399', fontSize: '11px' }}>Ready to send</span>
                           </div>
                           <button
                             type="button"
