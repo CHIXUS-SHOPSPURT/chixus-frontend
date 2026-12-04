@@ -21800,6 +21800,8 @@ export function App() {
                   </p>
                 </div>
               ) : null}
+            </div>
+          )}
 
           {/* ======================================================== */}
           {/* 6. SETTINGS TAB: SYSTEM & AUDIO CONFIGURATION            */}
