@@ -21368,21 +21368,6 @@ export function App() {
                             <span>{nodeSearchResult.operator_key || nodeSearchResult.operator_id || nodeSearchResult.username}</span>
                           </div>
                         ) : null}
-                        {sanitizeOperatorHeadline(nodeSearchResult.role) ? (
-                          <span
-                            style={{
-                              fontSize: '9.5px',
-                              fontFamily: 'monospace',
-                              color: '#94a3b8',
-                              background: '#161922',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              border: '1px solid #282d38'
-                            }}
-                          >
-                            {sanitizeOperatorHeadline(nodeSearchResult.role)}
-                          </span>
-                        ) : null}
                       </div>
                     </div>
 
@@ -21425,21 +21410,6 @@ export function App() {
                       >
                         {nodeSearchResult.name}
                       </button>
-
-                      {sanitizeOperatorHeadline(nodeSearchResult.headline) ? (
-                        <div
-                          style={{
-                            fontSize: '11.5px',
-                            color: darkModeTheme ? '#cbd5e1' : '#334155',
-                            fontFamily: 'monospace',
-                            fontWeight: 600,
-                            lineHeight: 1.4,
-                            wordBreak: 'break-word'
-                          }}
-                        >
-                          {sanitizeOperatorHeadline(nodeSearchResult.headline)}
-                        </div>
-                      ) : null}
 
                       {nodeSearchResult.location && (
                         <div
