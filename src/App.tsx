@@ -15087,7 +15087,7 @@ export function App() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            void compressImageFile(file, 640, 0.72).then((compressed) => {
+            void compressImageFile(file, 1600, 0.86).then((compressed) => {
               if (compressed) {
                 setChatImageAttachment(compressed);
               } else {
