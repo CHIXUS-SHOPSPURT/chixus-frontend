@@ -1759,7 +1759,7 @@ export async function generateSmartChixusAiReply(
       (fileAttachment
         ? `Read what is inside the attached file (${fileAttachment.name}) in full, show me what is written inside it, and explain its contents clearly.`
         : audioAttachment
-        ? 'Please listen to my voice note and respond.'
+        ? 'Listen to the complete attached voice note. Understand the spoken words, language, accent, intent, and context. Reply naturally to what the speaker said. If useful, briefly state what you heard before answering. If any part is unclear, say so and ask a short follow-up question. Do not guess words that cannot be heard.'
         : 'Please identify and read what is in this image and explain all details.');
 
     let normalizedImageAttachment: string | undefined;
