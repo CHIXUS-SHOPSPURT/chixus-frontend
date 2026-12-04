@@ -18249,6 +18249,23 @@ export function App() {
                         <Volume2 style={{ width: '14px', height: '14px' }} />
                         <span>{isSpeakingVoice ? 'Stop Voice Explainer' : 'Play Voice Explainer'}</span>
                       </button>
+                      {spokenTranscriptPreview && (
+                        <div
+                          id="inspect-voice-explainer-transcript"
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            background: darkModeTheme ? '#090d16' : '#f8fafc',
+                            border: darkModeTheme ? '1px solid #283548' : '1px solid #dbe3ed',
+                            color: darkModeTheme ? '#cbd5e1' : '#334155',
+                            fontSize: '11px',
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
+                          }}
+                        >
+                          {spokenTranscriptPreview}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -21853,24 +21870,6 @@ export function App() {
                     </div>
                     <div style={{ fontSize: '10.5px', color: '#94a3b8', fontFamily: 'monospace', marginTop: '2px' }}>
                       Configure sound feedback, interface theme, node telemetry, and security
-                    </button>
-                      {spokenTranscriptPreview && (
-                        <div
-                          id="inspect-voice-explainer-transcript"
-                          style={{
-                            padding: '10px 12px',
-                            borderRadius: '8px',
-                            background: darkModeTheme ? '#090d16' : '#f8fafc',
-                            border: darkModeTheme ? '1px solid #283548' : '1px solid #dbe3ed',
-                            color: darkModeTheme ? '#cbd5e1' : '#334155',
-                            fontSize: '11px',
-                            lineHeight: 1.6,
-                            whiteSpace: 'pre-wrap'
-                          }}
-                        >
-                          {spokenTranscriptPreview}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>
