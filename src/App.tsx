@@ -3813,8 +3813,7 @@ export function App() {
         }));
 
         // 2. Hydrate the current active account strictly from its own per-account vault + IndexedDB + REST profile
-        const isChinazaAccount = activeId === 'CHI-7649-NG' || activeId === 'CHI-4591-NG';
-        if (activeId && !isChinazaAccount) {
+        if (activeId) {
           let sqlUserRow: any = null;
           if (getAuthToken()) {
             try {
@@ -3915,11 +3914,6 @@ export function App() {
               }
             }
           }
-        } else if (isChinazaAccount && isMounted) {
-          setAvatarUrl(chinazaBestAv);
-          setEditAvatarPreview(chinazaBestAv);
-          setCoverUrl(chinazaBestCov);
-          setEditCoverPreview(chinazaBestCov);
         }
       } catch {}
     };
@@ -4420,12 +4414,7 @@ export function App() {
           } catch {}
 
           const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${uId}`).catch(() => null);
-          const isChinazaRow = uId === 'CHI-7649-NG' || uId === 'CHI-4591-NG';
-          const chinazaIdbAv = isChinazaRow
-            ? (await localforage.getItem<string>('chixus_idb_avatar_v2_CHI-7649-NG').catch(() => null)) ||
-              (await localforage.getItem<string>('chixus_idb_avatar_v2_CHI-4591-NG').catch(() => null)) ||
-              (await localforage.getItem<string>('chixus_idb_avatar_v1').catch(() => null))
-            : null;
+          const chinazaIdbAv = null;
 
           const uName = String(
             vaultObj?.fullName ||
@@ -4433,7 +4422,7 @@ export function App() {
               idbLiveDir[uId]?.name ||
               lsLiveDir[uId]?.name ||
               uRow?.full_name ||
-              (isChinazaRow ? 'Chinaza Joseph' : '')
+              ''
           ).trim();
           if (!uName) continue;
 
@@ -4530,12 +4519,7 @@ export function App() {
           };
           liveById[uId] = peerEntry;
           liveByName[uName.toLowerCase()] = peerEntry;
-          if (isChinazaRow) {
-            liveById['CHI-7649-NG'] = peerEntry;
-            liveById['CHI-4591-NG'] = peerEntry;
-            liveByName['chinaza joseph'] = peerEntry;
-          }
-        }
+         }
 
         if (Object.keys(liveById).length > 0) {
           setPeerProfiles((prev) => {
@@ -7008,10 +6992,7 @@ export function App() {
     const cleanTargetId = (targetOperatorId || '').trim().toUpperCase();
     const cleanTargetName = (targetName || '').trim().toLowerCase();
 
-    const isChinazaTarget =
-      cleanTargetId === 'CHI-7649-NG' ||
-      cleanTargetId === 'CHI-4591-NG' ||
-      (!cleanTargetId && (cleanTargetName === 'chinaza joseph' || cleanTargetName === 'chinaza success joseph'));
+    const isChinazaTarget = cleanTargetId === 'CHI-7649-NG' || cleanTargetId === 'CHI-4591-NG';
 
     let matchedReg: any = null;
     try {
@@ -7106,7 +7087,7 @@ export function App() {
       String(sqlRow?.id || '').trim().toUpperCase() ||
       String(liveDirEntry?.id || '').trim().toUpperCase() ||
       String(matchedReg?.secretId || matchedReg?.frontendId || matchedReg?.backendId || '').trim().toUpperCase() ||
-      (isChinazaTarget ? 'CHI-7649-NG' : '');
+      '';
 
     // Check per-account vault in localStorage / IndexedDB
     let vault: any = null;
