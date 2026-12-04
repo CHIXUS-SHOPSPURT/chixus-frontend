@@ -2060,9 +2060,10 @@ export function App() {
     setShowTransitionSplash(true);
   }, []);
 
-  // Monitor live connectivity so CHIXUS never silently falls back into fake offline mode
+  // Monitor live connectivity. When the device regains a stable connection,
+  // automatically rerun the cloud handshake instead of requiring a manual retry.
   useEffect(() => {
-    const unsubscribe = sharedNetworkConnectivityMonitor.subscribe((snap) => {
+    const handleNetworkSnapshot = (snap: ReturnType<typeof sharedNetworkConnectivityMonitor.getSnapshot>) => {
       if (isBootLoading || showTransitionSplash) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         setCloudSyncFailure({
@@ -2076,10 +2077,20 @@ export function App() {
           reason:
             'Connection to CHIXUS Cloud was interrupted. Your workspace stays safe in the cloud — check your network and retry.'
         });
+      } else if (snap.status === 'stable' && cloudSyncFailure) {
+        triggerNetworkResync();
       }
-    });
-    return () => unsubscribe();
-  }, [isBootLoading, showTransitionSplash]);
+    };
+    const unsubscribe = sharedNetworkConnectivityMonitor.subscribe(handleNetworkSnapshot);
+    const handleOnline = () => {
+      if (cloudSyncFailure) triggerNetworkResync();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [isBootLoading, showTransitionSplash, cloudSyncFailure, triggerNetworkResync]);
   const [guestQorvexMessages, setGuestQorvexMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'msg-chixus-ai-welcome-guest',
