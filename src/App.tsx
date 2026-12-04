@@ -2376,49 +2376,73 @@ export function App() {
 
   const applyAuthenticatedIdentity = (identity: PermanentUserIdentity) => {
     const permanentChixusId = (identity.chixus_id || currentUserProfile?.secretId || generatedSecretID || '').trim().toUpperCase();
+    const previousAccountId = String(currentUserProfile?.secretId || '').trim().toUpperCase();
+    const isAccountSwitch = Boolean(previousAccountId && permanentChixusId && previousAccountId !== permanentChixusId);
+    // Never fill a newly authenticated account with the previous account's
+    // profile, avatar, cover, counters, messages, or private local state.
+    const previousProfile = isAccountSwitch ? null : currentUserProfile;
     const cleanIdentityHeadline = sanitizeOperatorHeadline(identity.headline);
-    const cleanExistingHeadline = sanitizeOperatorHeadline(currentUserProfile?.headline);
+    const cleanExistingHeadline = sanitizeOperatorHeadline(previousProfile?.headline);
     const nextAvatar =
-      pickBestAvatar(identity.avatar_url, currentUserProfile?.avatarUrl, avatarUrl) ||
+      pickBestAvatar(identity.avatar_url, previousProfile?.avatarUrl, isAccountSwitch ? undefined : avatarUrl) ||
       defaultBlankOperatorAvatar;
-    const nextCover = identity.cover_url || currentUserProfile?.coverUrl || coverUrl;
+    const nextCover = identity.cover_url || previousProfile?.coverUrl || (isAccountSwitch ? '' : coverUrl);
+
+    if (isAccountSwitch) {
+      setContacts([]);
+      setChatMessages([]);
+      setScanLogs([]);
+      setNotifications([]);
+      setIncomingConnectionRequests([]);
+      setSentLinkRequests([]);
+      setProfileComments([]);
+      setExperiences([]);
+      setPeerProfiles({});
+      setSelectedUserNode(null);
+      setSelectedPeerProfile(null);
+    }
 
     const mergedProfile = {
-      ...(currentUserProfile || {}),
-      internalId: identity.internal_id || currentUserProfile?.internalId || permanentChixusId,
+      ...(previousProfile || {}),
+      internalId: identity.internal_id || previousProfile?.internalId || permanentChixusId,
       username: identity.username || permanentChixusId,
-      fullName: identity.full_name || currentUserProfile?.fullName || permanentChixusId,
-      location: identity.location || currentUserProfile?.location || '',
-      email: identity.email || currentUserProfile?.email || '',
-      phoneNumber: identity.phone_number || currentUserProfile?.phoneNumber || '',
+      fullName: identity.full_name || previousProfile?.fullName || permanentChixusId,
+      location: identity.location || previousProfile?.location || '',
+      email: identity.email || previousProfile?.email || '',
+      phoneNumber: identity.phone_number || previousProfile?.phoneNumber || '',
       pendingPhone: identity.pending_phone ?? null,
       pendingEmail: identity.pending_email ?? null,
-      inspectionsConducted: identity.inspections_conducted ?? currentUserProfile?.inspectionsConducted ?? 0,
-      faultsIsolated: identity.faults_isolated ?? currentUserProfile?.faultsIsolated ?? 0,
-      aiScanAccuracy: identity.ai_scan_accuracy || currentUserProfile?.aiScanAccuracy || '0.0%',
+      inspectionsConducted: identity.inspections_conducted ?? previousProfile?.inspectionsConducted ?? 0,
+      faultsIsolated: identity.faults_isolated ?? previousProfile?.faultsIsolated ?? 0,
+      aiScanAccuracy: identity.ai_scan_accuracy || previousProfile?.aiScanAccuracy || '0.0%',
       secretId: permanentChixusId,
       headline: cleanIdentityHeadline || cleanExistingHeadline || '',
       avatarUrl: nextAvatar,
       coverUrl: nextCover,
-      summary: identity.summary ?? currentUserProfile?.summary ?? ''
+      summary: identity.summary ?? previousProfile?.summary ?? ''
     };
 
     setCurrentUserProfile(mergedProfile);
     if (permanentChixusId) {
       setGeneratedSecretID(permanentChixusId);
       safeSetLocalStorage('chixus_generated_secret_id', permanentChixusId);
+      const accountPreferences = readPersistedLocalPreferences(permanentChixusId);
+      if (isAccountSwitch && accountPreferences?.prefs) {
+        setUserPreferences(accountPreferences.prefs);
+        applyPreferencesLocally(accountPreferences.prefs, permanentChixusId);
+      }
     }
-    if (mergedProfile.fullName) setUserName(mergedProfile.fullName);
-    if (mergedProfile.location) setUserLocation(mergedProfile.location);
+    setUserName(mergedProfile.fullName || '');
+    setUserLocation(mergedProfile.location || '');
     setUserHeadline(mergedProfile.headline || '');
     setRegPhoneNumber(mergedProfile.phoneNumber || '');
     setRegEmail(mergedProfile.email || '');
     setUserInspectionsConducted(mergedProfile.inspectionsConducted);
     setUserFaultsIsolated(mergedProfile.faultsIsolated);
     setUserAiScanAccuracy(mergedProfile.aiScanAccuracy);
-    if (isRealCustomAvatar(nextAvatar)) setAvatarUrl(nextAvatar);
-    if (nextCover) setCoverUrl(nextCover);
-    if (typeof mergedProfile.summary === 'string') setExecutiveSummary(mergedProfile.summary);
+    setAvatarUrl(nextAvatar);
+    setCoverUrl(nextCover || metallicBanner);
+    setExecutiveSummary(mergedProfile.summary || '');
     safeSaveUserProfileToStorage(mergedProfile);
   };
 
