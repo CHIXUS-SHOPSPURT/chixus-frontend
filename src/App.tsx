@@ -2083,7 +2083,9 @@ export function App() {
     };
     const unsubscribe = sharedNetworkConnectivityMonitor.subscribe(handleNetworkSnapshot);
     const handleOnline = () => {
-      if (cloudSyncFailure) triggerNetworkResync();
+      // Re-check the live service and start a fresh cloud sync whenever internet returns.
+      void sharedNetworkConnectivityMonitor.checkNow({ force: true });
+      triggerNetworkResync();
     };
     window.addEventListener('online', handleOnline);
     return () => {
