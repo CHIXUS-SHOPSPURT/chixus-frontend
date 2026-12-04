@@ -14557,6 +14557,18 @@ export function App() {
                         });
 
                         const finalAssignedId = (regResult.user.chixus_id || candidateId).toUpperCase();
+
+                        // A new account must never inherit the previous operator's session.
+                        // If the API did not issue a fresh token, stop here and require sign-in.
+                        if (!regResult.token) {
+                          clearAuthToken();
+                          setUserIdInput(finalAssignedId);
+                          setIsGuestMode(false);
+                          setOnboardStage('login');
+                          setToastFeedback('Your new account is ready. Sign in with your new CHIXUS ID and password to continue.');
+                          return;
+                        }
+
                         const profileObj = {
                           internalId: regResult.user.internal_id || finalAssignedId,
                           username: regResult.user.username || finalAssignedId,
