@@ -26684,6 +26684,10 @@ export function App() {
                   (Boolean(nodeOpId && getMyActiveNodeId() === nodeOpId) ||
                     (userName && selectedUserNode.name.toLowerCase() === userName.trim().toLowerCase()));
                 const isNodeConnected = isSelfNode || isConnectedToUser(selectedUserNode.name, nodeOpId);
+                const isNodeConnectionPending = sentLinkRequests.some((requestId) =>
+                  requestId.toLowerCase() === selectedUserNode.name.trim().toLowerCase() ||
+                  requestId.toUpperCase() === nodeOpId
+                );
                 const canViewNodeDetails = isSelfNode || isNodeConnected || selectedUserNode.isPublic !== false;
                 const canViewNodeMetrics = isSelfNode || (canViewNodeDetails && selectedUserNode.showInspectionCounts !== false);
                 const canViewNodeContact = isSelfNode || (canViewNodeDetails && selectedUserNode.showContactInfo === true);
@@ -27132,7 +27136,7 @@ export function App() {
                     {/* Interactive Action Controls */}
                     {!isSelfNode && (
                       <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                        {!isNodeConnected && (
+                        {!isNodeConnected && !isNodeConnectionPending && (
                           <button
                             type="button"
                             onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
@@ -28253,6 +28257,11 @@ export function App() {
                                 <Edit3 style={{ width: '12px', height: '12px' }} />
                                 <span>Edit Endorsements</span>
                               </button>
+                            ) : sentLinkRequests.some((requestId) =>
+                              requestId.toLowerCase() === selectedPeerProfile.name.trim().toLowerCase() ||
+                              requestId.toUpperCase() === String(selectedPeerProfile.operator_id || '').toUpperCase()
+                            ) ? (
+                              <span style={{ fontSize: '10px', color: '#f59e0b', fontFamily: 'monospace' }}>Request Pending</span>
                             ) : (
                               <button
                                 type="button"
