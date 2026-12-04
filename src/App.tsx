@@ -3558,20 +3558,13 @@ export function App() {
       const myCleanLoc = explicitLocation || userLocation || currentUserProfile?.location || savedProf?.location || '';
       const myCleanSum = explicitSummary !== undefined ? explicitSummary : (executiveSummary || currentUserProfile?.summary || savedProf?.summary || '');
       const myCleanExps = Array.isArray(experiences) && experiences.length > 0 ? experiences : (Array.isArray(currentUserProfile?.experiences) ? currentUserProfile.experiences : []);
-      const isChinaza = myNodeId === 'CHI-7649-NG' || myNodeId === 'CHI-4591-NG';
+      // Every profile write is scoped to the exact authenticated CHIXUS ID.
       const nowTs = Date.now();
 
       // 1. Save full-quality compressed avatar to per-account IndexedDB keys
       await localforage.setItem(`chixus_idb_avatar_v2_${myNodeId}`, newAvatarDataUrl).catch(() => {});
       await localforage.setItem(`chixus_idb_avatar_${myNodeId}`, newAvatarDataUrl).catch(() => {});
-      if (isChinaza) {
-        await localforage.setItem('chixus_idb_avatar_v2_CHI-7649-NG', newAvatarDataUrl).catch(() => {});
-        await localforage.setItem('chixus_idb_avatar_v2_CHI-4591-NG', newAvatarDataUrl).catch(() => {});
-        await localforage.setItem('chixus_idb_avatar_CHI-7649-NG', newAvatarDataUrl).catch(() => {});
-        await localforage.setItem('chixus_idb_avatar_CHI-4591-NG', newAvatarDataUrl).catch(() => {});
-        await localforage.setItem('chixus_idb_avatar_v1', newAvatarDataUrl).catch(() => {});
-      }
-
+ 
       // 2. Save to cross-account live operator avatars directory in IndexedDB (full resolution, by ID and by lowercase name)
       try {
         const idbDir =
@@ -3593,12 +3586,7 @@ export function App() {
         if (myCleanName) {
           idbDir[`name:${myCleanName.toLowerCase()}`] = entry;
         }
-        if (isChinaza) {
-          idbDir['CHI-7649-NG'] = { ...entry, name: myCleanName || 'Chinaza Joseph' };
-          idbDir['CHI-4591-NG'] = { ...entry, name: myCleanName || 'Chinaza Joseph' };
-          idbDir['name:chinaza joseph'] = { ...entry, name: myCleanName || 'Chinaza Joseph' };
-        }
-        await localforage.setItem('chixus_idb_live_operator_avatars_v3', idbDir).catch(() => {});
+         await localforage.setItem('chixus_idb_live_operator_avatars_v3', idbDir).catch(() => {});
       } catch {}
 
       // 3. Store crisp backend-ready image and high-quality localStorage entry without downgrading to blurry 64px icons
@@ -3624,15 +3612,11 @@ export function App() {
         if (myCleanName) {
           lsDir[`name:${myCleanName.toLowerCase()}`] = lsEntry;
         }
-        if (isChinaza) {
-          lsDir['CHI-7649-NG'] = lsEntry;
-          lsDir['CHI-4591-NG'] = lsEntry;
-        }
-        safeSetLocalStorage('chixus_live_operator_avatars_v3', JSON.stringify(lsDir));
+         safeSetLocalStorage('chixus_live_operator_avatars_v3', JSON.stringify(lsDir));
       } catch {}
 
       // 4. Update per-account vault in both localStorage & IndexedDB immediately
-      const targetVaultIds = isChinaza ? ['CHI-7649-NG', 'CHI-4591-NG', myNodeId] : [myNodeId];
+      const targetVaultIds = [myNodeId];
       for (const vid of Array.from(new Set(targetVaultIds))) {
         try {
           const vRaw = localStorage.getItem(`chixus_account_vault_v2_${vid}`);
@@ -3669,7 +3653,7 @@ export function App() {
           if (Array.isArray(regList)) {
             const nextReg = regList.map((u: any) => {
               const uId = String(u?.secretId || u?.frontendId || u?.backendId || '').trim().toUpperCase();
-              if (uId === myNodeId || (isChinaza && (uId === 'CHI-7649-NG' || uId === 'CHI-4591-NG'))) {
+              if (uId === myNodeId) {
                 return { ...u, avatarUrl: newAvatarDataUrl, avatarUpdatedAt: nowTs };
               }
               return u;
@@ -6334,8 +6318,7 @@ export function App() {
     try {
       const activeId = (overrideId || getMyActiveNodeId() || '').trim().toUpperCase();
       if (!activeId) return;
-      const isChinazaNode = activeId === 'CHI-7649-NG' || activeId === 'CHI-4591-NG';
-
+ 
       // Check existing vault first so we NEVER overwrite a real uploaded photo with defaultBlankOperatorAvatar
       let existingVaultAv = '';
       let existingVaultCov = '';
@@ -6356,8 +6339,6 @@ export function App() {
         ? avatarUrl
         : existingVaultAv
         ? existingVaultAv
-        : isChinazaNode
-        ? chinazaAvatar
         : defaultBlankOperatorAvatar;
       const cleanCov =
         coverUrl && coverUrl !== metallicBanner
@@ -6559,8 +6540,7 @@ export function App() {
     }
 
     // Existing account login: restore from per-account vault + per-account IndexedDB + SQLite backend
-    const isChinazaNode = cleanId === 'CHI-7649-NG' || cleanId === 'CHI-4591-NG';
-    let vault: any = null;
+     let vault: any = null;
     try {
       const localVaultRaw = localStorage.getItem(`chixus_account_vault_v2_${cleanId}`);
       if (localVaultRaw) vault = JSON.parse(localVaultRaw);
@@ -6616,7 +6596,7 @@ export function App() {
 
     const idbLiveDir = (await localforage.getItem<Record<string, any>>('chixus_idb_live_operator_avatars_v3').catch(() => null)) || {};
     const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${cleanId}`).catch(() => null);
-    const legAv = isChinazaNode ? await localforage.getItem<string>('chixus_idb_avatar_v1').catch(() => null) : null;
+    const legAv = null;
 
     const restoredAvatar =
       pickBestAvatar(
@@ -6625,16 +6605,12 @@ export function App() {
         sqlRow?.avatar,
         vault?.avatarUrl,
         profileData?.avatarUrl,
-        legAv
+        null
       ) || defaultBlankOperatorAvatar;
 
     let restoredCover: string =
       (await localforage.getItem<string>(`chixus_idb_cover_v2_${cleanId}`).catch(() => null)) || '';
-    if (!restoredCover && isChinazaNode) {
-      const legCov = await localforage.getItem<string>('chixus_idb_cover_v1').catch(() => null);
-      if (legCov) restoredCover = legCov;
-    }
-    if (!restoredCover || restoredCover === metallicBanner) {
+     if (!restoredCover || restoredCover === metallicBanner) {
       restoredCover = sqlRow?.cover || vault?.coverUrl || profileData?.coverUrl || metallicBanner;
     }
 
@@ -13309,8 +13285,7 @@ export function App() {
                         saveCurrentAccountVault(prevActiveId);
                       }
 
-                      const isChinazaOp = opId === 'CHI-7649-NG' || opId === 'CHI-4591-NG';
-                      const opFullName = authenticatedUser.full_name || opId;
+                       const opFullName = authenticatedUser.full_name || opId;
                       const opLocation = authenticatedUser.location || 'Sector Relay // Nigeria';
                       const opHeadline = sanitizeOperatorHeadline(authenticatedUser.headline);
 
@@ -13318,10 +13293,19 @@ export function App() {
                       const cleanAuthAv =
                         rawAuthAv && !String(rawAuthAv).includes('dicebear.com')
                           ? rawAuthAv
-                          : isChinazaOp
-                          ? chinazaAvatar
                           : defaultBlankOperatorAvatar;
                       const cleanAuthCov = authenticatedUser.cover_url || metallicBanner;
+
+                      // Prevent unscoped browser caches from the previous login from populating this account.
+                      // Exact-ID vaults and the authenticated backend profile remain untouched.
+                      [
+                        'chixus_current_user_profile', 'chixus_user_name_v7', 'chixus_headline_v7',
+                        'chixus_user_location_v7', 'chixus_avatar_v7', 'chixus_cover_v7',
+                        'chixus_summary_v7', 'chixus_experiences_v8', 'chixus_inspections_conducted_v8',
+                        'chixus_faults_isolated_v8', 'chixus_scan_accuracy_v8'
+                      ].forEach((key) => localStorage.removeItem(key));
+                      await localforage.removeItem('chixus_idb_avatar_v1').catch(() => {});
+                      await localforage.removeItem('chixus_idb_cover_v1').catch(() => {});
 
                       const profileObj = {
                         internalId: authenticatedUser.internal_id || opId,
