@@ -1911,8 +1911,10 @@ export function App() {
     setIsBootLoading(false);
     setShowTransitionSplash(false);
   }, []);
-  const handleLoadingSyncFailed = useCallback((failure: CloudSyncFailureState) => {
-    setCloudSyncFailure(failure);
+  const handleLoadingSyncFailed = useCallback((_failure: CloudSyncFailureState) => {
+    // Initial splash is allowed on app entry/restart, but a cloud outage must
+    // never lock an already authenticated workspace behind a full-screen gate.
+    setCloudSyncFailure(null);
     setIsRetryingCloudSync(false);
     setIsBootLoading(false);
     setShowTransitionSplash(false);
@@ -2079,34 +2081,31 @@ export function App() {
     }
   }, [currentUserProfile?.secretId, generatedSecretID]);
   const triggerNetworkResync = useCallback(() => {
+    if (isBootLoading || showTransitionSplash || isRetryingCloudSync) return;
+    // Background reconnect: keep the current workspace mounted and let the
+    // network indicator communicate recovery without a blocking splash.
     setCloudSyncFailure(null);
-    setShowTransitionSplash(true);
-  }, []);
+    setIsRetryingCloudSync(true);
+    void performNetworkSyncSequence().finally(() => {
+      setIsRetryingCloudSync(false);
+    });
+  }, [isBootLoading, showTransitionSplash, isRetryingCloudSync, performNetworkSyncSequence]);
 
   // Monitor live connectivity. When the device regains a stable connection,
   // automatically rerun the cloud handshake instead of requiring a manual retry.
   useEffect(() => {
     const handleNetworkSnapshot = (snap: ReturnType<typeof sharedNetworkConnectivityMonitor.getSnapshot>) => {
       if (isBootLoading || showTransitionSplash) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        setCloudSyncFailure({
-          category: 'no_internet',
-          reason:
-            'Your device lost internet access. CHIXUS syncs live to the cloud and does not run in offline mode — reconnect to continue.'
-        });
-      } else if (snap.status === 'poor' && snap.consecutiveFailures >= 3) {
-        setCloudSyncFailure({
-          category: 'unreachable',
-          reason:
-            'Connection to CHIXUS Cloud was interrupted. Your workspace stays safe in the cloud — check your network and retry.'
-        });
-      } else if (snap.status === 'stable' && cloudSyncFailure) {
+      // Offline/poor network is represented by the red network icon only.
+      // Never replace the active workspace with a full-screen disconnected gate.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (snap.status === 'stable' && (cloudSyncFailure || snap.consecutiveFailures > 0)) {
         triggerNetworkResync();
       }
     };
     const unsubscribe = sharedNetworkConnectivityMonitor.subscribe(handleNetworkSnapshot);
     const handleOnline = () => {
-      // Re-check the live service and start a fresh cloud sync whenever internet returns.
+      // Re-check in the background when Wi-Fi/mobile data returns.
       void sharedNetworkConnectivityMonitor.checkNow({ force: true });
       triggerNetworkResync();
     };
@@ -15547,7 +15546,7 @@ export function App() {
                     {tr('Sign in', userPreferences.language)}
                   </button>
                 )}
-                <NetworkStatusIcon onClick={triggerNetworkResync} />
+                <NetworkStatusIcon onClick={triggerNetworkResync} isReconnecting={isRetryingCloudSync} />
 
                 <button
                   type="button"
@@ -15756,7 +15755,7 @@ export function App() {
                 </button>
               )}
 
-              <NetworkStatusIcon onClick={triggerNetworkResync} />
+              <NetworkStatusIcon onClick={triggerNetworkResync} isReconnecting={isRetryingCloudSync} />
 
               <button
                 type="button"
