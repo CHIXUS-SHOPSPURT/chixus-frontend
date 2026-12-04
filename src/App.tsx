@@ -7676,7 +7676,7 @@ export function App() {
     if (!query) {
       sound.playError();
       setNodeSearchLoading(false);
-      setNodeSearchError('Enter a CHIXUS ID, phone number, or email to search.');
+      setNodeSearchError('Enter a CHIXUS ID, operator name, or location to search.');
       return;
     }
 
@@ -21112,7 +21112,7 @@ export function App() {
                         {tr('NETWORK DIRECTORY', userPreferences.language)}
                       </h2>
                       <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                        {tr('Lookup verified hardware node operators by verified Node ID', userPreferences.language)}
+                        {tr('Find operators by CHIXUS ID, name, or location', userPreferences.language)}
                       </p>
                     </div>
                   </div>
@@ -21164,7 +21164,7 @@ export function App() {
                         setNodeSearchInput(e.target.value);
                         if (nodeSearchError) setNodeSearchError(null);
                       }}
-                      placeholder={tr('Query verified operators by CHIXUS ID, phone number, or email...', userPreferences.language)}
+                      placeholder={tr('Search by CHIXUS ID, operator name, or location...', userPreferences.language)}
                       style={{
                         width: '100%',
                         padding: '11px 12px 11px 36px',
@@ -21696,18 +21696,89 @@ export function App() {
                     Scanning CHIXUS Database...
                   </div>
                   <div style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                    Verifying operator ID in verified registry
+                    Searching CHIXUS operators by ID, name, or location
                   </div>
                 </div>
               )}
 
-              {/* High-Tech Empty State Canvas (Zero Landing: 0 Node Handshakes Initialized) */}
-              {!nodeSearchResult && !nodeSearchLoading && (
+              {/* Incoming connection requests are shown directly in Search. */}
+              {incomingConnectionRequests.length > 0 ? (
+                <div
+                  id="search-tab-incoming-connection-requests"
+                  className="feed-card-lift"
+                  style={{
+                    padding: '16px',
+                    borderRadius: '16px',
+                    background: darkModeTheme ? '#101722' : '#ffffff',
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong style={{ color: darkModeTheme ? '#f8fafc' : '#0f172a', fontSize: '13px', fontFamily: 'monospace' }}>
+                      CONNECTION REQUESTS RECEIVED
+                    </strong>
+                    <span style={{ color: '#38bdf8', fontSize: '11px', fontFamily: 'monospace' }}>
+                      {incomingConnectionRequests.length} PENDING
+                    </span>
+                  </div>
+                  {incomingConnectionRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '11px',
+                        borderRadius: '11px',
+                        background: darkModeTheme ? '#080d16' : '#f1f5f9',
+                        border: darkModeTheme ? '1px solid #283548' : '1px solid #dbe3ed',
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <img
+                        src={req.avatar || defaultBlankOperatorAvatar}
+                        alt={req.name}
+                        style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #38bdf8' }}
+                      />
+                      <div style={{ flex: 1, minWidth: '130px' }}>
+                        <div style={{ color: darkModeTheme ? '#f8fafc' : '#0f172a', fontSize: '12px', fontWeight: 800 }}>
+                          {req.name}
+                        </div>
+                        <div style={{ color: '#38bdf8', fontSize: '10px', fontFamily: 'monospace' }}>
+                          {req.username || 'CHIXUS operator'}
+                        </div>
+                        <div style={{ color: '#94a3b8', fontSize: '10px' }}>
+                          {[req.role, req.location].filter(Boolean).join(' • ')}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptConnectionRequest(req)}
+                          style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #10b981', background: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: 800 }}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPeerProfile(req.name, req.username, 'dossier')}
+                          style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #38bdf8', background: 'rgba(56,189,248,0.12)', color: '#38bdf8', fontSize: '10px', fontWeight: 800 }}
+                        >
+                          View profile
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : !nodeSearchResult && !nodeSearchLoading ? (
                 <div
                   id="search-zero-landing-canvas"
                   className="feed-card-lift"
                   style={{
-                    padding: '48px 20px',
+                    padding: '42px 20px',
                     borderRadius: '16px',
                     background: darkModeTheme
                       ? 'linear-gradient(135deg, #121520 0%, #0c0e16 100%)'
@@ -21718,73 +21789,18 @@ export function App() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     textAlign: 'center',
-                    gap: '14px',
-                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)'
+                    gap: '10px'
                   }}
                 >
-                  <div
-                    style={{
-                      width: '56px',
-                      height: '56px',
-                      borderRadius: '50%',
-                      background: 'rgba(56, 189, 248, 0.1)',
-                      border: '1.5px solid rgba(56, 189, 248, 0.4)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: '0 0 20px rgba(56, 189, 248, 0.2)'
-                    }}
-                  >
-                    <Search style={{ width: '26px', height: '26px', color: '#38bdf8' }} />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div
-                      style={{
-                        fontSize: '15px',
-                        fontWeight: 900,
-                        fontFamily: 'monospace',
-                        color: darkModeTheme ? '#ffffff' : '#0f172a',
-                        letterSpacing: '0.5px'
-                      }}
-                    >
-                      No connection requests yet
-                    </div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: '12px',
-                        color: '#94a3b8',
-                        fontFamily: 'monospace',
-                        maxWidth: '440px',
-                        lineHeight: 1.6
-                      }}
-                    >
-                      This means you have not received any connection requests yet. Search above by CHIXUS ID, name, or location to find an operator.
-                    </p>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '6px 12px',
-                      borderRadius: '20px',
-                      background: darkModeTheme ? 'rgba(30, 41, 59, 0.6)' : 'rgba(226, 232, 240, 0.8)',
-                      border: darkModeTheme ? '1px solid #334155' : '1px solid #cbd5e1',
-                      fontSize: '10px',
-                      fontFamily: 'monospace',
-                      color: '#64748b'
-                    }}
-                  >
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#38bdf8', display: 'inline-block' }} />
-                    AWAITING DIRECTORY SCAN TELEMETRY
-                  </div>
+                  <Search style={{ width: '28px', height: '28px', color: '#38bdf8' }} />
+                  <strong style={{ color: darkModeTheme ? '#ffffff' : '#0f172a', fontSize: '14px', fontFamily: 'monospace' }}>
+                    No connection requests yet
+                  </strong>
+                  <p style={{ margin: 0, color: '#94a3b8', fontSize: '12px', lineHeight: 1.6, maxWidth: '420px' }}>
+                    When another operator sends you a connection request, it will appear here.
+                  </p>
                 </div>
-              )}
-            </div>
-          )}
+              ) : null}
 
           {/* ======================================================== */}
           {/* 6. SETTINGS TAB: SYSTEM & AUDIO CONFIGURATION            */}
