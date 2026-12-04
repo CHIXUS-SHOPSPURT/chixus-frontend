@@ -9319,49 +9319,43 @@ export function App() {
     const cleanId = (targetNodeId || '').trim().toUpperCase();
     if (!cleanName && !cleanId) return false;
     const myId = getMyActiveNodeId();
-    if (cleanName && userName && cleanName === userName.trim().toLowerCase()) return false;
-    if (cleanId && myId && cleanId === myId) return false;
+    const myName = userName.trim().toLowerCase();
+    if ((cleanName && myName && cleanName === myName) || (cleanId && myId && cleanId === myId)) return false;
 
-    if (targetName && peerProfiles[targetName]?.isConnected) return true;
-    for (const [k, pVal] of Object.entries(peerProfiles)) {
-      const vId = String((pVal as any)?.verifiedId || (pVal as any)?.id || '').trim().toUpperCase();
+    // Match profile keys without relying on exact letter case.
+    for (const [profileName, profile] of Object.entries(peerProfiles)) {
+      const profileId = String((profile as any)?.verifiedId || (profile as any)?.operator_id || (profile as any)?.id || '').trim().toUpperCase();
       if (
-        pVal?.isConnected &&
-        ((cleanName && k.trim().toLowerCase() === cleanName) || (cleanId && vId === cleanId))
-      ) {
-        return true;
-      }
+        profile?.isConnected &&
+        ((cleanName && profileName.trim().toLowerCase() === cleanName) || (cleanId && profileId === cleanId))
+      ) return true;
     }
-    if (
-      contacts.some(
-        (c) =>
-          (cleanName && c.name.trim().toLowerCase() === cleanName) ||
-          (cleanId && String(c.id || '').toUpperCase() === `C-${cleanId}`)
-      )
-    ) {
-      return true;
-    }
+
+    if (contacts.some((contact) => {
+      const contactName = contact.name.trim().toLowerCase();
+      const contactId = String(contact.id || '').replace(/^C-/i, '').trim().toUpperCase();
+      return Boolean((cleanName && contactName === cleanName) || (cleanId && contactId === cleanId));
+    })) return true;
+
     try {
       const rawReqs = localStorage.getItem('chixus_global_connection_requests_v2');
-      if (rawReqs) {
-        const reqList = JSON.parse(rawReqs);
-        if (Array.isArray(reqList)) {
-          const acceptedMatch = reqList.some((r: any) => {
-            if (r?.status !== 'accepted') return false;
-            const fId = String(r.from_id || '').trim().toUpperCase();
-            const tId = String(r.to_id || '').trim().toUpperCase();
-            const fName = String(r.from_name || '').trim().toLowerCase();
-            const tName = String(r.to_name || '').trim().toLowerCase();
-            const involvesMe =
-              (myId && (fId === myId || tId === myId)) ||
-              (userName && (fName === userName.trim().toLowerCase() || tName === userName.trim().toLowerCase()));
-            const involvesPeer =
-              (cleanId && (fId === cleanId || tId === cleanId)) ||
-              (cleanName && (fName === cleanName || tName === cleanName));
-            return involvesMe && involvesPeer;
-          });
-          if (acceptedMatch) return true;
-        }
+      const reqList = rawReqs ? JSON.parse(rawReqs) : [];
+      if (Array.isArray(reqList)) {
+        return reqList.some((request: any) => {
+          const status = String(request?.status || request?.connection_status || request?.request_status || '').trim().toLowerCase();
+          if (status !== 'accepted' && status !== 'connected') return false;
+          const fromId = String(request.from_id || request.sender_id || '').trim().toUpperCase();
+          const toId = String(request.to_id || request.receiver_id || '').trim().toUpperCase();
+          const fromName = String(request.from_name || request.sender_name || '').trim().toLowerCase();
+          const toName = String(request.to_name || request.receiver_name || '').trim().toLowerCase();
+          const involvesMe =
+            Boolean(myId && (fromId === myId || toId === myId)) ||
+            Boolean(myName && (fromName === myName || toName === myName));
+          const involvesPeer =
+            Boolean(cleanId && (fromId === cleanId || toId === cleanId)) ||
+            Boolean(cleanName && (fromName === cleanName || toName === cleanName));
+          return involvesMe && involvesPeer;
+        });
       }
     } catch {}
     return false;
