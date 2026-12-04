@@ -3749,10 +3749,10 @@ export function App() {
         const savedProfRaw = localStorage.getItem('chixus_current_user_profile');
         let savedProf = savedProfRaw ? JSON.parse(savedProfRaw) : null;
         const activeId = (
-          currentUserProfile?.secretId ||
-          savedProf?.secretId ||
           generatedSecretID ||
           localStorage.getItem('chixus_generated_secret_id') ||
+          currentUserProfile?.secretId ||
+          savedProf?.secretId ||
           ''
         )
           .trim()
