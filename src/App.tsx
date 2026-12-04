@@ -6503,6 +6503,9 @@ export function App() {
       setUserAiScanAccuracy('0.0%');
       setScanLogs([]);
       setProfileComments([]);
+      setPeerProfiles({});
+      setSelectedUserNode(null);
+      setSelectedPeerProfile(null);
       setSentLinkRequests([]);
       setIncomingConnectionRequests([]);
       setNotifications([]);
