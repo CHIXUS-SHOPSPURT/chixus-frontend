@@ -666,7 +666,7 @@ function normalizePostWithReshare(post: PostItem): PostItem {
 
   // Ensure legacy posts with verifications > 0 have their likes preserved in likedByNodeIds so another account liking increments (1 -> 2) instead of resetting to 0
   if (extractedLikedBy.length === 0 && extractedVerifications > 0) {
-    const seedOwnerId = (extractedAuthorId || 'CHI-7649-NG').trim().toUpperCase();
+    const seedOwnerId = (extractedAuthorId || 'ORIGINAL_AUTHOR').trim().toUpperCase();
     extractedLikedBy.push(seedOwnerId);
   }
   while (extractedLikedBy.length < extractedVerifications) {
@@ -3256,7 +3256,7 @@ export function App() {
     return [];
   });
 
-  // Helper to verify if an avatar string is a real user-chosen photo (rejects blank SVG placeholder, default chinaza seed constant, & dicebear)
+  // Helper to verify if an avatar string is a real user-chosen photo (rejects placeholders and generated dicebear icons)
   const isRealCustomAvatar = (av?: any): av is string => {
     if (!av || typeof av !== 'string') return false;
     const s = av.trim();
@@ -4235,7 +4235,6 @@ export function App() {
           } catch {}
 
           const idbAv = await localforage.getItem<string>(`chixus_idb_avatar_v2_${uId}`).catch(() => null);
-          const chinazaIdbAv = null;
 
           const uName = String(
             vaultObj?.fullName ||
@@ -4251,7 +4250,6 @@ export function App() {
           const chosenAv = pickBestAvatar(
             idbLiveDir[uId]?.avatar,
             idbAv,
-            chinazaIdbAv,
             vaultObj?.avatarUrl,
             regAcc?.avatarUrl,
             uRow?.avatar,
@@ -6813,8 +6811,6 @@ export function App() {
     const cleanTargetId = (targetOperatorId || '').trim().toUpperCase();
     const cleanTargetName = (targetName || '').trim().toLowerCase();
 
-    const isChinazaTarget = cleanTargetId === 'CHI-7649-NG' || cleanTargetId === 'CHI-4591-NG';
-
     let matchedReg: any = null;
     try {
       const regRaw = localStorage.getItem('chixus_registered_users');
@@ -6958,7 +6954,7 @@ export function App() {
       bestCover = sqlRow?.cover || vault?.coverUrl || matchedReg?.coverUrl || metallicBanner;
     }
 
-    if (!vault && !matchedReg && !sqlRow && !liveDirEntry && !isChinazaTarget) {
+    if (!vault && !matchedReg && !sqlRow && !liveDirEntry) {
       return null;
     }
 
@@ -7358,12 +7354,7 @@ export function App() {
       if (resolved) {
         const resolvedIdUpper = String(resolved.id || '').trim().toUpperCase();
         const initialIdUpper = String(initialTargetId || '').trim().toUpperCase();
-        const isCompatibleId =
-          !initialIdUpper ||
-          !resolvedIdUpper ||
-          resolvedIdUpper === initialIdUpper ||
-          ((initialIdUpper === 'CHI-7649-NG' || initialIdUpper === 'CHI-4591-NG') &&
-            (resolvedIdUpper === 'CHI-7649-NG' || resolvedIdUpper === 'CHI-4591-NG'));
+        const isCompatibleId = !initialIdUpper || resolvedIdUpper === initialIdUpper;
         const isIdDisplayName = /^CHI-[A-Z0-9]{4}-[A-Z]{2,3}$/i.test(cleanAuthorName) || lowerAuth === 'operator';
         const isCompatibleName =
           Boolean(initialIdUpper) ||
@@ -9731,8 +9722,7 @@ export function App() {
     if (currentVerifications > existingSet.size) {
       const authorSeedId = (
         target.authorId ||
-        (target.author?.toLowerCase().includes('chinaza') ? 'CHI-7649-NG' : target.author) ||
-        'ORIGINAL_AUTHOR'
+        target.author || 'ORIGINAL_AUTHOR'
       )
         .trim()
         .toUpperCase();
@@ -11911,9 +11901,6 @@ export function App() {
           }
         } catch {}
       }
-      if (!cleanTargetId && currentPeer.name.toLowerCase().includes('chinaza')) {
-        cleanTargetId = 'CHI-7649-NG';
-      }
     }
 
     const msgId = isChixusAiBot
@@ -12373,9 +12360,6 @@ export function App() {
         setEditCoverPreview(result);
         if (myNodeId) {
           localforage.setItem(`chixus_idb_cover_v2_${myNodeId}`, result).catch(() => {});
-          if (myNodeId === 'CHI-7649-NG' || myNodeId === 'CHI-4591-NG') {
-            localforage.setItem('chixus_idb_cover_v1', result).catch(() => {});
-          }
         }
         if (currentUserProfile) {
           const updatedProf = { ...currentUserProfile, coverUrl: result };
@@ -14894,7 +14878,7 @@ export function App() {
                   </div>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
                     6-DIGIT PASSWORD RESET CODE
-                    <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                    <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
                   </label>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
                     NEW PASSWORD (8+ CHARACTERS)
@@ -14952,7 +14936,7 @@ export function App() {
                     const email = recoveryEmail.trim().toLowerCase();
                     setRecoveryErrorMsg('');
                     if (recoveryStep === 'reset') {
-                      if (!/^\\d{6}$/.test(recoveryResetCode)) {
+                      if (!/^\d{6}$/.test(recoveryResetCode)) {
                         setRecoveryErrorMsg('Enter the 6-digit reset code sent to your email.');
                         return;
                       }
@@ -14995,7 +14979,7 @@ export function App() {
 
                     const rawPhone = recoveryPhone.trim();
                     const phone = rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`;
-                    const inputDigits = phone.replace(/\\D/g, '');
+                    const inputDigits = phone.replace(/\D/g, '');
                     if (!rawPhone || !rawPhone.startsWith('+') || inputDigits.length < 8) {
                       sound.playError();
                       setRecoveryErrorMsg('Please enter the phone number you used starting with + (e.g. +2347087415798).');
@@ -15038,7 +15022,8 @@ export function App() {
                     } finally {
                       setRecoveryLoading(false);
                     }
-                  }}                  style={{
+                  }}
+                  style={{
                     flex: 1,
                     padding: '11px 14px',
                     borderRadius: '8px',
