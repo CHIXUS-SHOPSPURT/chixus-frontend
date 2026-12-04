@@ -3344,78 +3344,68 @@ export function App() {
     const cleanId = (authorId || '').trim().toUpperCase();
     const cleanName = (authorName || '').trim().toLowerCase();
     const candidates: unknown[] = [];
-
     try {
       if (cleanId) {
-        const vRaw = localStorage.getItem(`chixus_account_vault_v2_${cleanId}`);
-        if (vRaw) {
-          const vParsed = JSON.parse(vRaw);
-          candidates.push(vParsed?.avatarUrl);
+        const vaultRaw = localStorage.getItem(`chixus_account_vault_v2_${cleanId}`);
+        if (vaultRaw) candidates.push(JSON.parse(vaultRaw)?.avatarUrl);
+        const regRaw = localStorage.getItem('chixus_registered_users');
+        if (regRaw) {
+          const regList = JSON.parse(regRaw);
+          if (Array.isArray(regList)) {
+            const match = regList.find((u: any) =>
+              String(u?.secretId || u?.frontendId || u?.backendId || '').trim().toUpperCase() === cleanId
+            );
+            candidates.push(match?.avatarUrl);
+          }
         }
-      }
-      const regRaw = localStorage.getItem('chixus_registered_users');
-      if (regRaw) {
-        const regList = JSON.parse(regRaw);
-        if (Array.isArray(regList)) {
-          const regMatch = regList.find(
-            (u: any) =>
-              (cleanId && String(u?.secretId || u?.frontendId || '').trim().toUpperCase() === cleanId) ||
-              (cleanName && String(u?.fullName || '').trim().toLowerCase() === cleanName)
+        const dirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
+        if (dirRaw) candidates.push(JSON.parse(dirRaw)?.[cleanId]?.avatar);
+        if (peersMap) {
+          for (const val of Object.values(peersMap)) {
+            const valueId = String((val as any)?.verifiedId || (val as any)?.id || '').trim().toUpperCase();
+            if (valueId === cleanId) candidates.push((val as any)?.avatar);
+          }
+        }
+        if (Array.isArray(contactsList)) {
+          const match = contactsList.find((v: any) =>
+            String(v?.id || '').trim().toUpperCase() === `C-${cleanId}` ||
+            String(v?.id || '').trim().toUpperCase() === cleanId
           );
-          candidates.push(regMatch?.avatarUrl);
+          candidates.push(match?.avatar);
         }
-      }
-      const lsDirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
-      if (lsDirRaw) {
-        const lsDir = JSON.parse(lsDirRaw);
-        if (cleanId) candidates.push(lsDir[cleanId]?.avatar);
-        if (!cleanId && cleanName) candidates.push(lsDir[`name:${cleanName}`]?.avatar);
+        if (Array.isArray(reqsList)) {
+          const match = reqsList.find((v: any) => String(v?.username || '').trim().toUpperCase() === cleanId);
+          candidates.push(match?.avatar);
+        }
+        if (Array.isArray(notifsList)) {
+          const match = notifsList.find((v: any) => String(v?.senderId || '').trim().toUpperCase() === cleanId);
+          candidates.push(match?.senderAvatar);
+        }
+        if (searchRes && String(searchRes.operator_id || searchRes.username || '').trim().toUpperCase() === cleanId) {
+          candidates.push(searchRes.avatar_url || searchRes.avatar);
+        }
+      } else if (cleanName) {
+        const regRaw = localStorage.getItem('chixus_registered_users');
+        if (regRaw) {
+          const regList = JSON.parse(regRaw);
+          if (Array.isArray(regList)) {
+            const match = regList.find((u: any) => String(u?.fullName || '').trim().toLowerCase() === cleanName);
+            candidates.push(match?.avatarUrl);
+          }
+        }
+        const dirRaw = localStorage.getItem('chixus_live_operator_avatars_v3');
+        if (dirRaw) candidates.push(JSON.parse(dirRaw)?.[`name:${cleanName}`]?.avatar);
+        if (peersMap) candidates.push(peersMap[authorName || '']?.avatar);
+        if (Array.isArray(contactsList)) candidates.push(contactsList.find((v: any) => String(v?.name || '').trim().toLowerCase() === cleanName)?.avatar);
+        if (Array.isArray(reqsList)) candidates.push(reqsList.find((v: any) => String(v?.name || '').trim().toLowerCase() === cleanName)?.avatar);
+        if (Array.isArray(notifsList)) candidates.push(notifsList.find((v: any) => String(v?.senderName || '').trim().toLowerCase() === cleanName)?.senderAvatar);
+        if (searchRes && String(searchRes.name || '').trim().toLowerCase() === cleanName) {
+          candidates.push(searchRes.avatar_url || searchRes.avatar);
+        }
       }
     } catch {}
-    if (peersMap) {
-      if (authorName) candidates.push(peersMap[authorName]?.avatar);
-      for (const [k, val] of Object.entries(peersMap)) {
-        const vId = String((val as any)?.verifiedId || (val as any)?.id || '').trim().toUpperCase();
-        if ((cleanId && vId === cleanId) || (cleanName && k.trim().toLowerCase() === cleanName)) {
-          candidates.push((val as any)?.avatar);
-        }
-      }
-    }
-    if (contactsList && Array.isArray(contactsList)) {
-      const cMatch = contactsList.find(
-        (c) =>
-          (cleanId && String(c.id || '').toUpperCase() === `C-${cleanId}`) ||
-          (cleanName && String(c.name || '').trim().toLowerCase() === cleanName)
-      );
-      candidates.push(cMatch?.avatar);
-    }
-    if (reqsList && Array.isArray(reqsList)) {
-      const rMatch = reqsList.find(
-        (r) =>
-          (cleanId && String(r.username || '').trim().toUpperCase() === cleanId) ||
-          (cleanName && String(r.name || '').trim().toLowerCase() === cleanName)
-      );
-      candidates.push(rMatch?.avatar);
-    }
-    if (notifsList && Array.isArray(notifsList)) {
-      const nMatch = notifsList.find(
-        (n) =>
-          (cleanId && String(n.senderId || '').trim().toUpperCase() === cleanId) ||
-          (cleanName && String(n.senderName || '').trim().toLowerCase() === cleanName)
-      );
-      candidates.push(nMatch?.senderAvatar);
-    }
-    if (
-      searchRes &&
-      ((cleanId && String(searchRes.operator_id || searchRes.username || '').trim().toUpperCase() === cleanId) ||
-        (cleanName && String(searchRes.name || '').trim().toLowerCase() === cleanName))
-    ) {
-      candidates.push(searchRes.avatar_url || searchRes.avatar);
-    }
     candidates.push(fallbackAvatar);
-
-    const best = pickBestAvatar(...candidates);
-    return best || defaultBlankOperatorAvatar;
+    return pickBestAvatar(...candidates) || defaultBlankOperatorAvatar;
   };
 
   // Authoritative helper to persist a user's updated profile picture permanently across all local vaults, IndexedDB, and Backend SQLite
@@ -3500,9 +3490,6 @@ export function App() {
           updatedAt: nowTs
         };
         lsDir[myNodeId] = lsEntry;
-        if (myCleanName) {
-          lsDir[`name:${myCleanName.toLowerCase()}`] = lsEntry;
-        }
          safeSetLocalStorage('chixus_live_operator_avatars_v3', JSON.stringify(lsDir));
       } catch {}
 
@@ -8228,7 +8215,7 @@ export function App() {
           const tName = String(toNameRaw || '').trim().toLowerCase();
           if (fId && fId === myId) return false;
           if (tId === '*' || tId === 'ALL' || tId === 'BROADCAST') return true;
-          if (tId && tId === myId) return true;
+          if (tId) return tId === myId;
           if (myCleanName && tName && tName === myCleanName) return true;
           if (tName && myKnownNames.has(tName)) return true;
           return false;
