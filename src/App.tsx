@@ -21789,7 +21789,7 @@ export function App() {
                     </div>
                   ))}
                 </div>
-              ) : !nodeSearchResult && !nodeSearchLoading ? (
+              ) : !nodeSearchResult && !nodeSearchLoading && incomingConnectionRequests.length === 0 ? (
                 <div
                   id="search-zero-landing-canvas"
                   className="feed-card-lift"
