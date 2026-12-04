@@ -14688,7 +14688,7 @@ export function App() {
                     <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#f8fafc', letterSpacing: '0.8px' }}>
                       FORGOTTEN ID AND PASSWORD
                     </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>Account Code &amp; ID Email Dispatch</div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>ID Recovery &amp; Password Reset</div>
                   </div>
                 </div>
                 <button
@@ -14881,7 +14881,7 @@ export function App() {
                     Your CHIXUS ID has been emailed. Enter the one-time reset code sent to {recoveryEmail}, then choose a new password.
                   </div>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
-                    6-DIGIT PASSWORD RESET CODE
+                    6-DIGIT RESET CODE
                     <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
                   </label>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
