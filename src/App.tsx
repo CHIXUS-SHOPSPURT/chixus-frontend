@@ -21690,7 +21690,7 @@ export function App() {
                         lineHeight: 1.6
                       }}
                     >
-                      This counter tracks connection requests, not registered users. Search above by CHIXUS ID to find an operator and open their profile.
+                      No connection requests yet. Search above by CHIXUS ID to find someone on CHIXUS.
                     </p>
                   </div>
 
@@ -26142,44 +26142,8 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Primary Interaction Buttons */}
+                  {/* Primary Interaction Buttons: connection requests are handled from Search, not the Feed profile card. */}
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleConnectPeer(peer.name)}
-                      style={{
-                        flex: 1,
-                        padding: '8px 12px',
-                        borderRadius: '8px',
-                        background: peer.isConnected
-                          ? 'linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%)'
-                          : 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                        border: '1px solid rgba(56, 189, 248, 0.45)',
-                        color: '#ffffff',
-                        fontSize: '11px',
-                        fontWeight: 'bold',
-                        fontFamily: 'monospace',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        cursor: 'pointer',
-                        boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)'
-                      }}
-                    >
-                      {peer.isConnected ? (
-                        <>
-                          <UserCheck style={{ width: '14px', height: '14px' }} />
-                          <span>Connected ✓</span>
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus style={{ width: '14px', height: '14px' }} />
-                          <span>Connect Node</span>
-                        </>
-                      )}
-                    </button>
-
                     <button
                       type="button"
                       onClick={() => handleMessagePeer(peer)}
