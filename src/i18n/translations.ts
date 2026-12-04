@@ -114,7 +114,7 @@ const FR: TranslationMap = {
   'NO ACTIVE PEER CHANNELS': 'AUCUN CANAL ACTIF',
   'NETWORK DIRECTORY': 'ANNUAIRE RÉSEAU',
   'Lookup verified hardware node operators by verified Node ID': 'Recherchez des opérateurs par identifiant Node vérifié',
-  'VERIFIED HYBRID NETWORK': 'RÉSEAU HYBRIDE VÉRIFIÉ',
+  'VERIFIED HYBRID NETWORK': 'Réseau',
   'Link Node': 'Lier le nœud',
   'Scanning...': 'Recherche...',
   'Query verified operators by CHIXUS ID, phone number, or email...':
@@ -256,7 +256,7 @@ const ES: TranslationMap = {
   'NO ACTIVE PEER CHANNELS': 'SIN CANALES ACTIVOS',
   'NETWORK DIRECTORY': 'DIRECTORIO DE RED',
   'Lookup verified hardware node operators by verified Node ID': 'Busca operadores por ID de nodo verificado',
-  'VERIFIED HYBRID NETWORK': 'RED HÍBRIDA VERIFICADA',
+  'VERIFIED HYBRID NETWORK': 'Red',
   'Link Node': 'Vincular nodo',
   'Scanning...': 'Escaneando...',
   'Query verified operators by CHIXUS ID, phone number, or email...':
@@ -477,7 +477,7 @@ const AR: TranslationMap = {
   'NO ACTIVE PEER CHANNELS': 'لا توجد محادثات نشطة',
   'NETWORK DIRECTORY': 'دليل الشبكة',
   'Lookup verified hardware node operators by verified Node ID': 'ابحث عن المشغلين الموثقين عبر معرّف العقدة',
-  'VERIFIED HYBRID NETWORK': 'شبكة هجينة موثقة',
+  'VERIFIED HYBRID NETWORK': 'الشبكة',
   'Link Node': 'ربط العقدة',
   'Scanning...': 'جاري البحث...',
   'Query verified operators by CHIXUS ID, phone number, or email...':
