@@ -21183,7 +21183,6 @@ export function App() {
                   <button
                     type="submit"
                     id="search-tab-link-node-btn"
-                    onClick={() => handleSearchNode()}
                     disabled={nodeSearchLoading}
                     className="tactical-btn"
                     style={{
