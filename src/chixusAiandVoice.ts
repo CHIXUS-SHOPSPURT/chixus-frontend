@@ -1736,7 +1736,8 @@ export async function generateSmartChixusAiReply(
   appContext?: ChixusLiveAppContext,
   imageAttachment?: string | null,
   fileAttachment?: ChixusFileAttachment | null,
-  audioAttachment?: string | null
+  audioAttachment?: string | null,
+  onProgress?: (stage: 'preparing' | 'uploading' | 'processing' | 'received' | 'failed', progress?: number, detail?: string) => void
 ): Promise<string> {
   const cleanInput = (rawQuestion || '').trim();
 
@@ -1762,6 +1763,7 @@ export async function generateSmartChixusAiReply(
         ? 'Listen to the complete attached voice note. Understand the spoken words, language, accent, intent, and context. Reply naturally to what the speaker said. If useful, briefly state what you heard before answering. If any part is unclear, say so and ask a short follow-up question. Do not guess words that cannot be heard.'
         : 'Please identify and read what is in this image and explain all details.');
 
+    onProgress?.('preparing', 0, imageAttachment ? 'Preparing image data for upload…' : audioAttachment ? 'Preparing voice note data for upload…' : fileAttachment ? 'Preparing file data for upload…' : 'Preparing your message…');
     let normalizedImageAttachment: string | undefined;
     let normalizedAudioAttachment: string | undefined;
     let normalizedFileAttachment: ChixusFileAttachment | undefined;
@@ -1770,56 +1772,77 @@ export async function generateSmartChixusAiReply(
       normalizedAudioAttachment = audioAttachment ? await normalizeQorvexAttachmentData(audioAttachment) : undefined;
       normalizedFileAttachment = fileAttachment ? await normalizeQorvexAttachmentData(fileAttachment) : undefined;
     } catch (attachmentError) {
+      onProgress?.('failed', 0, 'Attachment preparation failed');
       return cleanAiMessageText(attachmentError instanceof Error ? attachmentError.message : 'The attachment could not be prepared for Qorvex. Please attach it again.');
     }
+
+    const requestBody = JSON.stringify({
+      message: effectivePrompt,
+      prompt: effectivePrompt,
+      operatorName: appContext?.currentUser?.name,
+      operatorId: appContext?.currentUser?.operatorId,
+      recentMessages: (recentMessages || []).slice(-10).map((item) => {
+        if (audioAttachment) {
+          return {
+            sender: item.sender,
+            text: item.text,
+            fileName: item.fileName,
+            fileContent: item.fileContent,
+            audioTranscript: item.audioTranscript
+          };
+        }
+        return item;
+      }),
+      appContext,
+      imageAttachment: normalizedImageAttachment,
+      fileAttachment: normalizedFileAttachment,
+      audioAttachment: normalizedAudioAttachment
+    });
 
     let successReply: string | null = null;
     let lastRequestFailure = '';
     for (const ep of endpointsToTry) {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 90000);
       try {
-        const response = await fetch(ep, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            message: effectivePrompt,
-            prompt: effectivePrompt,
-            operatorName: appContext?.currentUser?.name,
-            operatorId: appContext?.currentUser?.operatorId,
-            recentMessages: (recentMessages || []).slice(-10).map((item) => {
-              // The current voice note is sent separately below. Do not resend older
-              // base64 audio blobs inside the JSON history as well; that can multiply
-              // upload size and cause mobile requests to fail before reaching FastAPI.
-              if (audioAttachment) {
-                return {
-                  sender: item.sender,
-                  text: item.text,
-                  fileName: item.fileName,
-                  fileContent: item.fileContent,
-                  audioTranscript: item.audioTranscript
-                };
-              }
-              return item;
-            }),
-            appContext,
-            imageAttachment: normalizedImageAttachment,
-            fileAttachment: normalizedFileAttachment,
-            audioAttachment: normalizedAudioAttachment
-          }),
-          signal: controller.signal
+        onProgress?.('uploading', 0, 'Connecting to CHIXUS Qorvex…');
+        const data = await new Promise<any>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', ep, true);
+          xhr.withCredentials = true;
+          xhr.timeout = 90000;
+          const headers = getAuthHeaders();
+          Object.entries(headers).forEach(([key, value]) => {
+            if (value != null) xhr.setRequestHeader(key, String(value));
+          });
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+              onProgress?.('uploading', percent, `Sending attachment to CHIXUS: ${percent}%`);
+            } else {
+              onProgress?.('uploading', undefined, 'Sending attachment to CHIXUS…');
+            }
+          };
+          xhr.upload.onload = () => {
+            onProgress?.('processing', 100, 'Upload complete. Waiting for CHIXUS Qorvex and Gemini to process it…');
+          };
+          xhr.onload = () => {
+            let parsed: any = null;
+            try { parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch {}
+            onProgress?.('received', 100, 'CHIXUS server response received');
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed || {});
+            } else {
+              const detail = parsed?.detail || parsed?.error || parsed?.message;
+              reject(new Error(typeof detail === 'string' && detail.trim()
+                ? `Qorvex request failed (HTTP ${xhr.status}): ${detail.trim()}`
+                : `Qorvex request failed (HTTP ${xhr.status}).`));
+            }
+          };
+          xhr.onerror = () => reject(new Error('Could not connect to the CHIXUS Qorvex service. Please check your connection and try again.'));
+          xhr.ontimeout = () => reject(new Error('Qorvex took too long to respond. Please try again.'));
+          xhr.onabort = () => reject(new Error('The connection to Qorvex was interrupted. Please try again.'));
+          xhr.send(requestBody);
         });
-        window.clearTimeout(timeoutId);
 
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          const detail = data?.detail || data?.error || data?.message;
-          lastRequestFailure = typeof detail === 'string' && detail.trim()
-            ? `Qorvex request failed (HTTP ${response.status}): ${detail.trim()}`
-            : `Qorvex request failed (HTTP ${response.status}).`;
-          continue;
-        }
         if (data && typeof data.extractedFileText === 'string' && data.extractedFileText.trim() && fileAttachment) {
           fileAttachment.content = data.extractedFileText.trim();
         }
@@ -1835,13 +1858,10 @@ export async function generateSmartChixusAiReply(
           lastRequestFailure = responseDetail.trim();
         }
       } catch (requestError) {
-        window.clearTimeout(timeoutId);
-        lastRequestFailure = requestError instanceof Error && requestError.name === 'AbortError'
-          ? 'Qorvex took too long to respond. Please try again.'
-          : 'Could not connect to the CHIXUS Qorvex service. Please check your connection and try again.';
+        lastRequestFailure = requestError instanceof Error ? requestError.message : 'Qorvex request failed.';
+        onProgress?.('failed', 0, lastRequestFailure);
       }
     }
-
     if (successReply) {
       return successReply;
     }
