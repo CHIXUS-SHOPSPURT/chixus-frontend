@@ -2355,8 +2355,28 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                       border: darkModeTheme ? '1px solid #252b3d' : '1px solid #e2e8f0'
                     }}
                   >
-                    <div style={{ fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8', marginBottom: '12px' }}>
-                      PLATFORM SPECIFICATIONS & DATA INTEGRITY
+                    <div style={{ fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8', marginBottom: '10px' }}>
+                      ABOUT CHIXUS
+                    </div>
+                    <p style={{ fontSize: '12px', lineHeight: 1.75, color: darkModeTheme ? '#cbd5e1' : '#334155', margin: '0 0 10px' }}>
+                      CHIXUS is an engineering and industrial operations platform built to help technicians, engineers, and organisations inspect equipment, understand faults, keep reliable work records, and collaborate with other operators.
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginBottom: '18px' }}>
+                      <div style={{ fontSize: '11px', lineHeight: 1.6, color: darkModeTheme ? '#94a3b8' : '#475569' }}>
+                        <strong style={{ color: darkModeTheme ? '#e2e8f0' : '#0f172a' }}>Inspect:</strong> camera-assisted equipment and circuit-board assessment, with findings and safety context
+                      </div>
+                      <div style={{ fontSize: '11px', lineHeight: 1.6, color: darkModeTheme ? '#94a3b8' : '#475569' }}>
+                        <strong style={{ color: darkModeTheme ? '#e2e8f0' : '#0f172a' }}>Qorvex:</strong> an AI assistant for engineering questions, explanations, and supported image, file, and voice-note understanding
+                      </div>
+                      <div style={{ fontSize: '11px', lineHeight: 1.6, color: darkModeTheme ? '#94a3b8' : '#475569' }}>
+                        <strong style={{ color: darkModeTheme ? '#e2e8f0' : '#0f172a' }}>Operator Network:</strong> profiles, professional connections, messages, and shared technical knowledge
+                      </div>
+                      <div style={{ fontSize: '11px', lineHeight: 1.6, color: darkModeTheme ? '#94a3b8' : '#475569' }}>
+                        <strong style={{ color: darkModeTheme ? '#e2e8f0' : '#0f172a' }}>Records:</strong> inspection history and exportable reports to support traceability and review
+                      </div>
+                    </div>
+                    <div style={{ borderTop: darkModeTheme ? '1px solid #2a3142' : '1px solid #cbd5e1', paddingTop: '14px', marginBottom: '8px', fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
+                      PLATFORM TECHNICAL SPECIFICATIONS
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: darkModeTheme ? '1px solid #1c2230' : '1px solid #e2e8f0' }}>
