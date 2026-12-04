@@ -459,8 +459,21 @@ export const clearAllScanLogsFromIndexedDB = async (): Promise<boolean> => {
 // Official CHIXUS Icon
 const metallicLogo = '/asset/icon.jpg';
 const metallicBanner = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" width="800" height="200"><rect width="800" height="200" fill="%231e2024"/><line x1="0" y1="100" x2="800" y2="100" stroke="%232a2d36" stroke-width="1"/><circle cx="400" cy="100" r="80" fill="none" stroke="%232f3445" stroke-width="1.5"/><text x="400" y="105" font-family="monospace" font-size="18" fill="%2364748b" letter-spacing="4" text-anchor="middle">CHIXUS GRID // DECENTRALIZED MESH</text></svg>';
-const chinazaAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400';
 const defaultBlankOperatorAvatar = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120"><rect width="120" height="120" rx="60" fill="%23161b26"/><circle cx="60" cy="44" r="20" fill="%23334155" stroke="%2338bdf8" stroke-width="2"/><path d="M24 104 C24 80 96 80 96 104" fill="%23334155" stroke="%2338bdf8" stroke-width="2"/></svg>';
+
+function readCurrentAccountCachedProfile(): any | null {
+  try {
+    const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
+    if (!activeId) return null;
+    const raw = localStorage.getItem('chixus_current_user_profile');
+    if (!raw) return null;
+    const profile = JSON.parse(raw);
+    const profileId = String(profile?.secretId || profile?.chixus_id || '').trim().toUpperCase();
+    return profileId === activeId ? profile : null;
+  } catch {
+    return null;
+  }
+}
 
 // Sovereign Edge Node Directory Ledger Matrix (Initializes completely empty until verified cloud sync)
 export const USER_LEDGER_MATRIX: any[] = [];
@@ -2860,178 +2873,47 @@ export function App() {
     }
   }, [onboardStage, userPreferences.inAppAlerts.appUpdate]);
 
-  // Dynamic User Profile Credentials (without hardcoded identity strings)
+  // Dynamic User Profile Credentials. Every cached field must belong to the active CHIXUS ID.
   const [userName, setUserName] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      const activeId = (localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
-        if (activeId && profileId && profileId !== activeId) {
-          // A cached profile belonging to another CHIXUS ID must never seed this session.
-          [
-            'chixus_current_user_profile', 'chixus_user_name_v7', 'chixus_headline_v7',
-            'chixus_user_location_v7', 'chixus_avatar_v7', 'chixus_cover_v7',
-            'chixus_summary_v7', 'chixus_experiences_v8', 'chixus_inspections_conducted_v8',
-            'chixus_faults_isolated_v8', 'chixus_scan_accuracy_v8'
-          ].forEach((key) => localStorage.removeItem(key));
-          return '';
-        }
-        if (parsed.fullName) return parsed.fullName;
-        if (parsed.username) return parsed.username;
-      }
-      return localStorage.getItem('chixus_user_name_v7') || '';
-    } catch {
-      return '';
-    }
+    const profile = readCurrentAccountCachedProfile();
+    return String(profile?.fullName || profile?.username || '');
   });
-
-  const [userHeadline, setUserHeadline] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed.headline === 'string') {
-          const clean = sanitizeOperatorHeadline(parsed.headline);
-          if (clean) return clean;
-        }
-      }
-      return sanitizeOperatorHeadline(localStorage.getItem('chixus_headline_v7') || '');
-    } catch {
-      return '';
-    }
-  });
-
-  const [userLocation, setUserLocation] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (parsed.location) return parsed.location;
-      }
-      return localStorage.getItem('chixus_user_location_v7') || '';
-    } catch {
-      return '';
-    }
-  });
-
+  const [userHeadline, setUserHeadline] = useState<string>(() =>
+    sanitizeOperatorHeadline(readCurrentAccountCachedProfile()?.headline || '')
+  );
+  const [userLocation, setUserLocation] = useState<string>(() =>
+    String(readCurrentAccountCachedProfile()?.location || '')
+  );
   const [userInspectionsConducted, setUserInspectionsConducted] = useState<number>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed?.inspectionsConducted === 'number' && !isNaN(parsed.inspectionsConducted)) return parsed.inspectionsConducted;
-        if (typeof parsed?.inspectionsConducted === 'string') {
-          const val = parseInt(parsed.inspectionsConducted.replace(/,/g, ''), 10);
-          if (!isNaN(val)) return val;
-        }
-      }
-      const saved = localStorage.getItem('chixus_inspections_conducted_v8');
-      const parsedNum = saved ? parseInt(saved, 10) : 0;
-      return isNaN(parsedNum) ? 0 : parsedNum;
-    } catch {
-      return 0;
-    }
+    const value = readCurrentAccountCachedProfile()?.inspectionsConducted;
+    const parsed = typeof value === 'number' ? value : parseInt(String(value || '0').replace(/,/g, ''), 10);
+    return Number.isFinite(parsed) ? parsed : 0;
   });
-
   const [userFaultsIsolated, setUserFaultsIsolated] = useState<number>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed?.faultsIsolated === 'number' && !isNaN(parsed.faultsIsolated)) return parsed.faultsIsolated;
-        if (typeof parsed?.faultsIsolated === 'string') {
-          const val = parseInt(parsed.faultsIsolated.replace(/,/g, ''), 10);
-          if (!isNaN(val)) return val;
-        }
-      }
-      const saved = localStorage.getItem('chixus_faults_isolated_v8');
-      const parsedNum = saved ? parseInt(saved, 10) : 0;
-      return isNaN(parsedNum) ? 0 : parsedNum;
-    } catch {
-      return 0;
-    }
+    const value = readCurrentAccountCachedProfile()?.faultsIsolated;
+    const parsed = typeof value === 'number' ? value : parseInt(String(value || '0').replace(/,/g, ''), 10);
+    return Number.isFinite(parsed) ? parsed : 0;
   });
-
-  const [userAiScanAccuracy, setUserAiScanAccuracy] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed.aiScanAccuracy === 'string') return parsed.aiScanAccuracy;
-      }
-      return localStorage.getItem('chixus_scan_accuracy_v8') || '0.0%';
-    } catch {
-      return '0.0%';
-    }
-  });
-
+  const [userAiScanAccuracy, setUserAiScanAccuracy] = useState<string>(() =>
+    String(readCurrentAccountCachedProfile()?.aiScanAccuracy || '0.0%')
+  );
   const [avatarUrl, setAvatarUrl] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
-        const profileAvatar = parsed?.avatarUrl;
-        // Only hydrate the main profile photo from a profile owned by this exact CHIXUS ID.
-        if ((!activeId || profileId === activeId) && typeof profileAvatar === 'string' && profileAvatar.trim()) {
-          return profileAvatar;
-        }
-      }
-      return defaultBlankOperatorAvatar;
-    } catch {
-      return defaultBlankOperatorAvatar;
-    }
+    const value = readCurrentAccountCachedProfile()?.avatarUrl;
+    return typeof value === 'string' && value.trim() ? value : defaultBlankOperatorAvatar;
   });
-
   const [coverUrl, setCoverUrl] = useState<string>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
-        if ((!activeId || profileId === activeId) && typeof parsed?.coverUrl === 'string' && parsed.coverUrl.trim()) {
-          return parsed.coverUrl;
-        }
-      }
-      return metallicBanner;
-    } catch {
-      return metallicBanner;
-    }
+    const value = readCurrentAccountCachedProfile()?.coverUrl;
+    return typeof value === 'string' && value.trim() ? value : metallicBanner;
   });
-
   const [executiveSummary, setExecutiveSummary] = useState<string>(() => {
-    try {
-      const isAutoSummary = (val: string) =>
-        val.trim().toLowerCase().includes('verified hardware operator and diagnostics specialist collaborating on the sovereign mesh grid');
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed.summary === 'string' && !isAutoSummary(parsed.summary)) return parsed.summary;
-      }
-      const rawS = localStorage.getItem('chixus_summary_v7') || '';
-      return isAutoSummary(rawS) ? '' : rawS;
-    } catch {
-      return '';
-    }
+    const value = String(readCurrentAccountCachedProfile()?.summary || '');
+    return value.toLowerCase().includes('verified hardware operator and diagnostics specialist collaborating on the sovereign mesh grid')
+      ? ''
+      : value;
   });
-
   const [experiences, setExperiences] = useState<ExperienceItem[]>(() => {
-    try {
-      const savedProfile = localStorage.getItem('chixus_current_user_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (Array.isArray(parsed.experiences)) return parsed.experiences;
-      }
-      const saved = localStorage.getItem('chixus_experiences_v8');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore parse error
-    }
-    return [];
+    const value = readCurrentAccountCachedProfile()?.experiences;
+    return Array.isArray(value) ? value : [];
   });
 
   // ============================================================================
@@ -3376,7 +3258,6 @@ export function App() {
     const s = av.trim();
     if (!s) return false;
     if (s === defaultBlankOperatorAvatar) return false;
-    if (s === chinazaAvatar) return false;
     if (s.includes('dicebear.com')) return false;
     if (s.startsWith('data:image/svg+xml')) return false;
     return s.startsWith('data:image/') || s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/');
@@ -3484,7 +3365,7 @@ export function App() {
       if (lsDirRaw) {
         const lsDir = JSON.parse(lsDirRaw);
         if (cleanId) candidates.push(lsDir[cleanId]?.avatar);
-        if (cleanName) candidates.push(lsDir[`name:${cleanName}`]?.avatar);
+        if (!cleanId && cleanName) candidates.push(lsDir[`name:${cleanName}`]?.avatar);
       }
     } catch {}
     if (peersMap) {
@@ -3592,9 +3473,6 @@ export function App() {
           updatedAt: nowTs
         };
         idbDir[myNodeId] = entry;
-        if (myCleanName) {
-          idbDir[`name:${myCleanName.toLowerCase()}`] = entry;
-        }
          await localforage.setItem('chixus_idb_live_operator_avatars_v3', idbDir).catch(() => {});
       } catch {}
 
@@ -7708,8 +7586,6 @@ export function App() {
     const myLoc = userLocation || currentUserProfile?.location || '';
     const myAv = isRealCustomAvatar(avatarUrl)
       ? avatarUrl
-      : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
-      ? chinazaAvatar
       : defaultBlankOperatorAvatar;
 
     // Resolve target operator's ID
@@ -7734,9 +7610,6 @@ export function App() {
         (p) => (p.author || '').trim().toLowerCase() === targetName.trim().toLowerCase() && p.authorId
       );
       if (postMatch?.authorId) targetId = postMatch.authorId.trim().toUpperCase();
-    }
-    if (!targetId && targetName.toLowerCase().includes('chinaza')) {
-      targetId = 'CHI-7649-NG';
     }
     if (!targetId) {
       const resolved = await resolveStoredOperatorByNodeOrName(targetName, '');
@@ -7888,8 +7761,6 @@ export function App() {
     const myLoc = userLocation || currentUserProfile?.location || '';
     const myAv = isRealCustomAvatar(avatarUrl)
       ? avatarUrl
-      : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
-      ? chinazaAvatar
       : defaultBlankOperatorAvatar;
 
     const senderId = (req.username || '').trim().toUpperCase();
@@ -8166,8 +8037,6 @@ export function App() {
     const myName = userName || currentUserProfile?.fullName || myId;
     const myAv = isRealCustomAvatar(avatarUrl)
       ? avatarUrl
-      : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
-      ? chinazaAvatar
       : defaultBlankOperatorAvatar;
     const cleanTargetId = (targetOperatorId || '').trim().toUpperCase();
 
@@ -8317,7 +8186,6 @@ export function App() {
         if (!myId) return;
         const myCleanName = (userName || currentUserProfile?.fullName || '').trim().toLowerCase();
         const myKnownNames = getMyKnownNames();
-        const isMyChinaza = myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG' || myCleanName.includes('chinaza');
 
         const idbLiveDir =
           (await localforage.getItem<Record<string, any>>('chixus_idb_live_operator_avatars_v3').catch(() => null)) || {};
@@ -8332,7 +8200,7 @@ export function App() {
           if (pId && isRealCustomAvatar(idbLiveDir[pId]?.avatar)) {
             return idbLiveDir[pId].avatar;
           }
-          if (pName && isRealCustomAvatar(idbLiveDir[`name:${pName}`]?.avatar)) {
+          if (!pId && pName && isRealCustomAvatar(idbLiveDir[`name:${pName}`]?.avatar)) {
             return idbLiveDir[`name:${pName}`].avatar;
           }
           if (pId) {
@@ -8347,9 +8215,7 @@ export function App() {
             } catch {}
           }
           if (isRealCustomAvatar(fallbackAv)) return fallbackAv;
-          return pId === 'CHI-7649-NG' || pId === 'CHI-4591-NG' || pName.includes('chinaza')
-            ? chinazaAvatar
-            : defaultBlankOperatorAvatar;
+          return defaultBlankOperatorAvatar;
         };
 
         const isAddressedToMe = (toIdRaw?: string, toNameRaw?: string, fromIdRaw?: string): boolean => {
@@ -8359,7 +8225,6 @@ export function App() {
           if (fId && fId === myId) return false;
           if (tId === '*' || tId === 'ALL' || tId === 'BROADCAST') return true;
           if (tId && tId === myId) return true;
-          if (isMyChinaza && (tId === 'CHI-7649-NG' || tId === 'CHI-4591-NG' || tName.includes('chinaza'))) return true;
           if (myCleanName && tName && tName === myCleanName) return true;
           if (tName && myKnownNames.has(tName)) return true;
           return false;
@@ -9323,8 +9188,6 @@ export function App() {
       const myName = userName || currentUserProfile?.fullName || myId;
       const myAv = isRealCustomAvatar(avatarUrl)
         ? avatarUrl
-        : myId === 'CHI-7649-NG' || myId === 'CHI-4591-NG'
-        ? chinazaAvatar
         : defaultBlankOperatorAvatar;
 
       let targetId = '';
@@ -11031,7 +10894,7 @@ export function App() {
               border: '1px solid #1a2233'
             }}
           >
-            Are you sure you want to log out of your sovereign node? Your local session will be locked, and you will need to re-authenticate with your Operator ID and 4-digit code to log back in.
+            Are you sure you want to log out of your sovereign node? Your local session will be locked, and you will need to re-authenticate with your Operator ID and 8-character password to log back in.
           </div>
 
           <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
@@ -12269,8 +12132,6 @@ export function App() {
       const myName = userName || currentUserProfile?.fullName || myOpId;
       const myAv = isRealCustomAvatar(avatarUrl)
         ? avatarUrl
-        : myOpId === 'CHI-7649-NG' || myOpId === 'CHI-4591-NG'
-        ? chinazaAvatar
         : defaultBlankOperatorAvatar;
 
       logUserActivity(`Sent message to ${targetName}: "${displayMsgText.slice(0, 60)}"`);
@@ -13503,7 +13364,7 @@ export function App() {
             </div>
           )}
 
-          {/* Phase C: REGISTRATION PHASE (Multi-step: Details -> 6-Digit Email Verification -> 4-Digit Password Creation) */}
+          {/* Phase C: REGISTRATION PHASE (Multi-step: Details -> 6-Digit Email Verification -> 8+ Character Password Creation) */}
           {(onboardStage === 'registration' || onboardStage === 'caution') && (
             <div
               key="stage-registration"
@@ -14049,7 +13910,7 @@ export function App() {
                 </div>
               )}
 
-              {/* STEP 3: CREATE 4-DIGIT PASSWORD (AFTER EMAIL IS CONFIRMED BY BACKEND) */}
+              {/* STEP 3: CREATE 8+ CHARACTER PASSWORD (AFTER EMAIL IS CONFIRMED BY BACKEND) */}
               {regStep === 'create_password' && (
                 <div
                   style={{
