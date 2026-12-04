@@ -2964,21 +2964,14 @@ export function App() {
   const [avatarUrl, setAvatarUrl] = useState<string>(() => {
     try {
       const savedProfile = localStorage.getItem('chixus_current_user_profile');
+      const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
-        const secId = String(parsed?.secretId || '').trim().toUpperCase();
-        if (secId === 'CHI-7649-NG' || secId === 'CHI-4591-NG') {
-          const directAv = localStorage.getItem('chixus_avatar_v7');
-          if (directAv && directAv.trim() && !directAv.includes('dicebear')) return directAv;
-          if (parsed?.avatarUrl && typeof parsed.avatarUrl === 'string' && !parsed.avatarUrl.includes('dicebear')) {
-            return parsed.avatarUrl;
-          }
-          return chinazaAvatar;
-        }
-        if (secId && localStorage.getItem(`chixus_isolation_repaired_v3_${secId}`) === 'true') {
-          if (parsed?.avatarUrl && typeof parsed.avatarUrl === 'string' && !parsed.avatarUrl.includes('dicebear')) {
-            return parsed.avatarUrl;
-          }
+        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
+        const profileAvatar = parsed?.avatarUrl;
+        // Only hydrate the main profile photo from a profile owned by this exact CHIXUS ID.
+        if ((!activeId || profileId === activeId) && typeof profileAvatar === 'string' && profileAvatar.trim()) {
+          return profileAvatar;
         }
       }
       return defaultBlankOperatorAvatar;
@@ -2990,14 +2983,12 @@ export function App() {
   const [coverUrl, setCoverUrl] = useState<string>(() => {
     try {
       const savedProfile = localStorage.getItem('chixus_current_user_profile');
+      const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
-        const secId = String(parsed?.secretId || '').trim().toUpperCase();
-        if (secId === 'CHI-7649-NG' || secId === 'CHI-4591-NG') {
-          return localStorage.getItem('chixus_cover_v7') || parsed?.coverUrl || metallicBanner;
-        }
-        if (secId && localStorage.getItem(`chixus_isolation_repaired_v3_${secId}`) === 'true') {
-          return parsed?.coverUrl || metallicBanner;
+        const profileId = String(parsed?.secretId || '').trim().toUpperCase();
+        if ((!activeId || profileId === activeId) && typeof parsed?.coverUrl === 'string' && parsed.coverUrl.trim()) {
+          return parsed.coverUrl;
         }
       }
       return metallicBanner;
