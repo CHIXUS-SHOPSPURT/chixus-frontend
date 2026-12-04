@@ -2359,7 +2359,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                       ABOUT CHIXUS
                     </div>
                     <p style={{ fontSize: '12px', lineHeight: 1.75, color: darkModeTheme ? '#cbd5e1' : '#334155', margin: '0 0 10px' }}>
-                      CHIXUS is an engineering and industrial operations platform built to help technicians, engineers, and organisations inspect equipment, understand faults, keep reliable work records, and collaborate with other operators.
+                      CHIXUS is a platform for people who work with machines, electrical systems, and industrial equipment. It brings inspection, AI assistance, work records, and a network of technicians together in one place. Our goal is to help people find problems, understand what to do next, keep a record of their work, and learn from trusted experts.
                     </p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginBottom: '18px' }}>
                       <div style={{ fontSize: '11px', lineHeight: 1.6, color: darkModeTheme ? '#94a3b8' : '#475569' }}>
