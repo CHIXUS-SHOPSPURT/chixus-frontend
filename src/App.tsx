@@ -12240,7 +12240,7 @@ export function App() {
           : attachedFile
           ? `Please read what is inside this uploaded file (${attachedFile.name}), show the actual contents written inside it, and explain what it means.`
           : attachedAudio
-          ? 'Please listen to this voice note and respond.'
+          ? 'Listen to the complete attached voice note. Understand the speaker\'s words, language, accent, intent, and context. Reply naturally to what was said; mention uncertainty and ask if a word is unclear. Do not guess.'
           : 'Please inspect and identify this image and explain any electrical, electronic, or mechanical components or defects.');
 
       let aiReplyText = '';
