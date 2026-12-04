@@ -27144,7 +27144,7 @@ export function App() {
                     {/* Interactive Action Controls */}
                     {!isSelfNode && (
                       <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                        {false && !isNodeConnected && !isNodeConnectionPending && (
+                        {activeTab !== 'feed' && !isNodeConnected && !isNodeConnectionPending && (
                           <button
                             type="button"
                             onClick={() => handleConnectAndNotify(selectedUserNode.name, nodeOpId)}
@@ -28394,7 +28394,7 @@ export function App() {
                           isConnectedToUser(selectedPeerProfile.name, peerOpId) ||
                           sentLinkRequests.includes(selectedPeerProfile.name) ||
                           (peerOpId ? sentLinkRequests.includes(peerOpId) : false);
-                        if (true || isOwnPeer || isAlreadyLinkedOrSent) return null;
+                        if (activeTab === 'feed' || isOwnPeer || isAlreadyLinkedOrSent) return null;
                         return (
                           <button
                             type="button"
