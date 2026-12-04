@@ -1834,8 +1834,14 @@ export function App() {
   } | null>(() => {
     try {
       if (!hasValidStoredAuthToken()) return null;
+      const activeId = String(localStorage.getItem('chixus_generated_secret_id') || '').trim().toUpperCase();
       const saved = localStorage.getItem('chixus_current_user_profile');
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      const cachedProfileId = String(parsed?.secretId || '').trim().toUpperCase();
+      // Never let a valid session token hydrate a cached profile belonging to a different CHIXUS ID.
+      if (!activeId || !cachedProfileId || cachedProfileId !== activeId) return null;
+      return parsed;
     } catch {
       return null;
     }
