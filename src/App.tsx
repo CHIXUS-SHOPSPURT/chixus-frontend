@@ -7327,13 +7327,13 @@ export function App() {
       name: matchedFromSearch?.name || matchedFromReq?.name || cleanAuthorName || initialTargetId,
       badge: initialHeadline,
       avatar: initialAv,
-      inspectionsConducted: peer
-        ? formatNumber(peer.inspectionsConducted || 0)
+      inspectionsConducted: matchedPeer
+        ? formatNumber(matchedPeer.inspectionsConducted || 0)
         : matchedFromSearch?.inspections !== undefined
         ? formatNumber(matchedFromSearch.inspections)
         : '0',
-      faultsIsolated: peer
-        ? formatNumber(peer.faultsIsolated || 0)
+      faultsIsolated: matchedPeer
+        ? formatNumber(matchedPeer.faultsIsolated || 0)
         : matchedFromSearch?.faults !== undefined
         ? formatNumber(matchedFromSearch.faults)
         : '0',
