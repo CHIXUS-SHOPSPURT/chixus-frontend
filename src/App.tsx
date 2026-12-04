@@ -13024,28 +13024,6 @@ export function App() {
                   </div>
                 </div>
               </div>
-              )}
-
-              {recoveryStep === 'reset' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.5 }}>
-                    Your CHIXUS ID has been emailed. Enter the one-time reset code sent to {recoveryEmail}, then choose a new password.
-                  </div>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
-                    6-DIGIT PASSWORD RESET CODE
-                    <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
-                    NEW PASSWORD (8+ CHARACTERS)
-                    <input id="recovery-new-password" type="password" autoComplete="new-password" minLength={8} value={recoveryNewPassword} onChange={(e) => setRecoveryNewPassword(e.target.value)} placeholder="Create a new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
-                    CONFIRM NEW PASSWORD
-                    <input id="recovery-confirm-password" type="password" autoComplete="new-password" minLength={8} value={recoveryConfirmPassword} onChange={(e) => setRecoveryConfirmPassword(e.target.value)} placeholder="Re-enter new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
-                  </label>
-                </div>
-              )}
-
               {/* Action Buttons */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '6px' }}>
                 {toastFeedback && (
@@ -14920,6 +14898,28 @@ export function App() {
                   </div>
                 </div>
               </div>
+              )}
+
+              {recoveryStep === 'reset' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.5 }}>
+                    Your CHIXUS ID has been emailed. Enter the one-time reset code sent to {recoveryEmail}, then choose a new password.
+                  </div>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    6-DIGIT PASSWORD RESET CODE
+                    <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    NEW PASSWORD (8+ CHARACTERS)
+                    <input id="recovery-new-password" type="password" autoComplete="new-password" minLength={8} value={recoveryNewPassword} onChange={(e) => setRecoveryNewPassword(e.target.value)} placeholder="Create a new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    CONFIRM NEW PASSWORD
+                    <input id="recovery-confirm-password" type="password" autoComplete="new-password" minLength={8} value={recoveryConfirmPassword} onChange={(e) => setRecoveryConfirmPassword(e.target.value)} placeholder="Re-enter new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                </div>
+              )}
+
 
               {/* Action Buttons */}
               <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
