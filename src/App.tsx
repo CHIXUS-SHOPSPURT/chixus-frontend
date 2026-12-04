@@ -1702,6 +1702,10 @@ export function App() {
   const [recoveryErrorMsg, setRecoveryErrorMsg] = useState<string>('');
   const [recoveredMasterNodeId, setRecoveredMasterNodeId] = useState<string | null>(null);
   const [recoveredPinCode, setRecoveredPinCode] = useState<string | null>(null);
+  const [recoveryStep, setRecoveryStep] = useState<'verify' | 'reset'>('verify');
+  const [recoveryResetCode, setRecoveryResetCode] = useState<string>('');
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState<string>('');
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState<string>('');
   const [recoveredCopied, setRecoveredCopied] = useState<boolean>(false);
   const [loginInfoBanner, setLoginInfoBanner] = useState<string | null>(null);
   const [activePolicyModal, setActivePolicyModal] = useState<'privacy' | 'safety' | 'terms' | null>(null);
@@ -13020,6 +13024,27 @@ export function App() {
                   </div>
                 </div>
               </div>
+              )}
+
+              {recoveryStep === 'reset' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.5 }}>
+                    Your CHIXUS ID has been emailed. Enter the one-time reset code sent to {recoveryEmail}, then choose a new password.
+                  </div>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    6-DIGIT PASSWORD RESET CODE
+                    <input id="recovery-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={recoveryResetCode} onChange={(e) => setRecoveryResetCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter email code" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    NEW PASSWORD (8+ CHARACTERS)
+                    <input id="recovery-new-password" type="password" autoComplete="new-password" minLength={8} value={recoveryNewPassword} onChange={(e) => setRecoveryNewPassword(e.target.value)} placeholder="Create a new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                    CONFIRM NEW PASSWORD
+                    <input id="recovery-confirm-password" type="password" autoComplete="new-password" minLength={8} value={recoveryConfirmPassword} onChange={(e) => setRecoveryConfirmPassword(e.target.value)} placeholder="Re-enter new password" className="futuristic-dark-input" style={{ padding: '10px 12px', color: '#f8fafc' }} />
+                  </label>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '6px' }}>
@@ -14721,6 +14746,10 @@ export function App() {
                     setShowRecoveryModal(false);
                     setRecoverySuccessMsg('');
                     setRecoveryErrorMsg('');
+                    setRecoveryStep('verify');
+                    setRecoveryResetCode('');
+                    setRecoveryNewPassword('');
+                    setRecoveryConfirmPassword('');
                   }}
                   style={{
                     background: 'rgba(255, 255, 255, 0.05)',
@@ -14749,7 +14778,7 @@ export function App() {
 
               {/* Instructions Text */}
               <p style={{ fontSize: '12px', color: '#94a3b8', lineHeight: 1.5, margin: 0, fontFamily: 'monospace' }}>
-                Type in the phone number and email address you used to register. Once verified by the system, your 4-digit code and ID will be sent to your email.
+                Enter the phone number and email address used to register. CHIXUS will email your permanent ID and a one-time password reset code. You will then create a new password.
               </p>
 
               {/* Status Notifications */}
@@ -14798,7 +14827,8 @@ export function App() {
                 </div>
               )}
 
-              {/* Input Form Fields */}
+              {/* Registered details are required for ID recovery before password reset. */}
+              {recoveryStep === 'verify' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {/* Registered Phone Number Input */}
                 <div>
@@ -14929,72 +14959,99 @@ export function App() {
 
                 <button
                   type="button"
-                  id="submit-recovery-id-btn"
+                  id={recoveryStep === 'verify' ? 'submit-recovery-id-btn' : 'submit-recovery-reset-btn'}
                   disabled={recoveryLoading}
                   onClick={async () => {
-                    const rawPhone = recoveryPhone.trim();
-                    const p = rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`;
-                    const e = recoveryEmail.trim();
-                    const inputDigits = p.replace(/\D/g, '');
-                    const inputPhoneTail = inputDigits.slice(-9);
+                    const email = recoveryEmail.trim().toLowerCase();
+                    setRecoveryErrorMsg('');
+                    if (recoveryStep === 'reset') {
+                      if (!/^\\d{6}$/.test(recoveryResetCode)) {
+                        setRecoveryErrorMsg('Enter the 6-digit reset code sent to your email.');
+                        return;
+                      }
+                      if (recoveryNewPassword.length < 8) {
+                        setRecoveryErrorMsg('Your new password must be at least 8 characters long.');
+                        return;
+                      }
+                      if (recoveryNewPassword !== recoveryConfirmPassword) {
+                        setRecoveryErrorMsg('The new passwords do not match.');
+                        return;
+                      }
+                      setRecoveryLoading(true);
+                      try {
+                        const resetResponse = await fetch(API_ENDPOINTS.AUTH_FORGOT_PASSWORD_CONFIRM(), {
+                          method: 'POST', credentials: 'include', headers: getAuthHeaders(),
+                          body: JSON.stringify({ email, code: recoveryResetCode, new_password: recoveryNewPassword })
+                        });
+                        const resetData = await resetResponse.json().catch(() => null);
+                        if (!resetResponse.ok || !resetData?.success) {
+                          throw new Error(resetData?.detail || resetData?.message || 'Password reset could not be completed.');
+                        }
+                        sound.playSuccess();
+                        setUserIdInput(recoveredMasterNodeId || '');
+                        setLoginPasswordInput('');
+                        setShowRecoveryModal(false);
+                        setOnboardStage('login');
+                        setLoginInfoBanner('Your password has been reset. Sign in with your permanent CHIXUS ID and your new password.');
+                        setRecoveryStep('verify');
+                        setRecoveryResetCode('');
+                        setRecoveryNewPassword('');
+                        setRecoveryConfirmPassword('');
+                      } catch (err: any) {
+                        sound.playError();
+                        setRecoveryErrorMsg(err?.message || 'Unable to reset your password. Please try again.');
+                      } finally {
+                        setRecoveryLoading(false);
+                      }
+                      return;
+                    }
 
+                    const rawPhone = recoveryPhone.trim();
+                    const phone = rawPhone.startsWith('+') ? rawPhone : `+${rawPhone}`;
+                    const inputDigits = phone.replace(/\\D/g, '');
                     if (!rawPhone || !rawPhone.startsWith('+') || inputDigits.length < 8) {
                       sound.playError();
                       setRecoveryErrorMsg('Please enter the phone number you used starting with + (e.g. +2347087415798).');
                       return;
                     }
-                    if (!e || !e.includes('@')) {
+                    if (!email || !email.includes('@')) {
                       sound.playError();
                       setRecoveryErrorMsg('Please enter the valid email address you used.');
                       return;
                     }
-
                     setRecoveryLoading(true);
-                    setRecoveryErrorMsg('');
                     setRecoverySuccessMsg('');
-                    setRecoveredMasterNodeId(null);
-                    setRecoveredPinCode(null);
-
                     try {
-                      const response = await fetch(API_ENDPOINTS.AUTH_RECOVER_ID(), {
-                        method: 'POST',
-                        credentials: 'include',
-                        headers: getAuthHeaders(),
-                        body: JSON.stringify({
-                          phone: p,
-                          phone_number: p,
-                          email: e.toLowerCase()
-                        })
+                      const idResponse = await fetch(API_ENDPOINTS.AUTH_RECOVER_ID(), {
+                        method: 'POST', credentials: 'include', headers: getAuthHeaders(),
+                        body: JSON.stringify({ phone, phone_number: phone, email })
                       });
-                      const data = await response.json().catch(() => null);
-                      if (response.ok && (!data || data.status === 'success' || data.status === 'sent' || data.status === 'ok' || data.found || data.recovered_node_id || data.chixus_id)) {
-                        sound.playSuccess();
-                        setRecoveryPhone('+');
-                        setRecoveryEmail('');
-                        setRecoveredMasterNodeId(null);
-                        setRecoveredPinCode(null);
-                        setRecoverySuccessMsg('');
-                        setShowRecoveryModal(false);
-                        setOnboardStage('login');
-                        setLoginInfoBanner('A password and your CHIXUS ID have been sent to your email. Please check your inbox and enter them below.');
-                        triggerToast('✉️ A password and your CHIXUS ID have been sent to your email.');
-                      } else {
-                        sound.playError();
-                        setRecoveryErrorMsg(
-                          data?.error ||
-                            data?.detail ||
-                            data?.message ||
-                            'This email is not registered, or the phone number and email do not match our backend records.'
-                        );
+                      const idData = await idResponse.json().catch(() => null);
+                      if (!idResponse.ok || !idData?.found || !idData?.recovered_node_id) {
+                        throw new Error(idData?.detail || idData?.message || 'No account found. Check the registered phone number and email.');
                       }
-                    } catch {
+                      if (idData.email_dispatched === false) {
+                        throw new Error('Your CHIXUS ID email could not be delivered. Please try again later.');
+                      }
+                      setRecoveredMasterNodeId(String(idData.recovered_node_id));
+                      const codeResponse = await fetch(API_ENDPOINTS.AUTH_FORGOT_PASSWORD_REQUEST(), {
+                        method: 'POST', credentials: 'include', headers: getAuthHeaders(),
+                        body: JSON.stringify({ email })
+                      });
+                      const codeData = await codeResponse.json().catch(() => null);
+                      if (!codeResponse.ok || !codeData?.success) {
+                        throw new Error(codeData?.detail || codeData?.message || 'The password reset email could not be requested.');
+                      }
+                      sound.playSuccess();
+                      setRecoveryStep('reset');
+                      setRecoverySuccessMsg('Your permanent CHIXUS ID has been emailed. A separate one-time password reset code has also been sent.');
+                    } catch (err: any) {
                       sound.playError();
-                      setRecoveryErrorMsg('Unable to reach CHIXUS backend recovery service. Please try again.');
+                      setRecoveryErrorMsg(err?.message || 'Unable to reach CHIXUS recovery. Please try again.');
                     } finally {
                       setRecoveryLoading(false);
                     }
-                  }}
-                  style={{
+                  }}                  style={{
                     flex: 1,
                     padding: '11px 14px',
                     borderRadius: '8px',
@@ -15016,7 +15073,7 @@ export function App() {
                   }}
                 >
                   <Mail style={{ width: '14px', height: '14px', color: '#080c14' }} />
-                  <span>{recoveryLoading ? 'VERIFYING RECORDS...' : 'SEND CODE & ID TO EMAIL'}</span>
+                  <span>{recoveryLoading ? (recoveryStep === 'verify' ? 'VERIFYING ACCOUNT...' : 'RESETTING PASSWORD...') : (recoveryStep === 'verify' ? 'EMAIL MY ID & RESET CODE' : 'RESET PASSWORD')}</span>
                 </button>
               </div>
             </div>
