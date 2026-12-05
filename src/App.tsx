@@ -11173,7 +11173,7 @@ export function App() {
     setHoldingMessageId(msg.id);
     setHoldingMessageProgress(8);
     const startTime = Date.now();
-    const HOLD_DURATION = 2200; // Human 3-second count ("1... 2... 3")
+    const HOLD_DURATION = 3000;
 
     messageHoldIntervalRef.current = window.setInterval(() => {
       const elapsed = Date.now() - startTime;
@@ -19648,20 +19648,13 @@ export function App() {
                             return (
                               <div
                                 key={msg.id}
-                                onMouseDown={(e) => startMessageHold(msg, e.clientX, e.clientY)}
-                                onMouseMove={(e) => moveMessageHold(e.clientX, e.clientY)}
-                                onMouseUp={() => endMessageHold(msg)}
-                                onTouchStart={(e) => {
-                                  const t = e.touches[0];
-                                  startMessageHold(msg, t?.clientX, t?.clientY);
+                                onPointerDown={(e) => {
+                                  if (e.button !== 0) return;
+                                  startMessageHold(msg, e.clientX, e.clientY);
                                 }}
-                                onTouchMove={(e) => {
-                                  const t = e.touches[0];
-                                  if (t) moveMessageHold(t.clientX, t.clientY);
-                                }}
-                                onTouchEnd={() => endMessageHold(msg)}
-                                onTouchCancel={cancelMessageHold}
-                                onMouseLeave={cancelMessageHold}
+                                onPointerMove={(e) => moveMessageHold(e.clientX, e.clientY)}
+                                onPointerUp={() => endMessageHold(msg)}
+                                onPointerCancel={cancelMessageHold}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -20223,9 +20216,10 @@ export function App() {
                     </button>
                   </form>
 
-                  {/* Chat Message Editor */}
-                  <form
-                    onSubmit={handleSaveEditedChatMessage}
+                  {/* Only show the edit composer while an existing message is being edited. */}
+                  {editingChatMessage && (
+                    <form
+                      onSubmit={handleSaveEditedChatMessage}
                     style={{
                       position: 'relative',
                       padding: '10px 12px',
@@ -20278,7 +20272,9 @@ export function App() {
                       >
                         Save Changes
                       </button>
-                    </div>                  </form>
+                    </div>
+                    </form>
+                  )}
                 </div>
               )}
             </div>
