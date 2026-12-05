@@ -12015,7 +12015,7 @@ export function App() {
       const initialSteps: Array<{ id: string; label: string; detail: string; status: 'done' | 'active' | 'pending' }> = [
         { id: 'step-1', label: attachedImg ? 'Preparing image' : attachedFile ? `Preparing file: ${attachedFile.name}` : attachedAudio ? 'Preparing voice note' : 'Preparing message', detail: 'Preparing the actual attachment data', status: 'active' },
         { id: 'step-2', label: 'Sending to CHIXUS', detail: 'Waiting for the network upload to begin', status: 'pending' },
-        { id: 'step-3', label: 'Qorvex / Gemini processing', detail: 'Waiting for upload completion and the real server response', status: 'pending' },
+        { id: 'step-3', label: 'Gemini processing', detail: 'Waiting for upload completion and the real server response', status: 'pending' },
         { id: 'step-4', label: 'Receiving answer', detail: 'Waiting for CHIXUS to return the result', status: 'pending' }
       ];
       setQorvexThinkingSteps(initialSteps);
