@@ -1065,11 +1065,11 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
                         </thead>
                         <tbody>
                           {[
-                            { tier: '★ (1 Star)', quota: '200 Scans / mo', attendance: '60 Mo Attendance', monthly: '$5 / mo', annual: '$25 / yr' },
+                            { tier: '★ (1 Star)', quota: '200 Scans / mo', attendance: '60 Mo Attendance', monthly: '$5 / mo', annual: '$60 / yr' },
                             { tier: '★★ (2 Stars)', quota: '400 Scans / mo', attendance: '120 Mo Attendance', monthly: '$10 / mo', annual: '$120 / yr' },
                             { tier: '★★★ (3 Stars)', quota: '800 Scans / mo', attendance: '240 Mo Attendance', monthly: '$20 / mo', annual: '$240 / yr' },
                             { tier: '★★★★ (4 Stars)', quota: '1,600 Scans / mo', attendance: '480 Mo Attendance', monthly: '$40 / mo', annual: '$480 / yr' },
-                            { tier: '★★★★★ (5 Stars)', quota: 'UNLIMITED', attendance: 'Full Enterprise', monthly: 'Enterprise', annual: '$1,000 / year' }
+                            { tier: '★★★★★ (5 Stars)', quota: 'UNLIMITED', attendance: 'Full Enterprise', monthly: 'Enterprise', annual: '$700 / year' }
                           ].map((row, idx) => (
                             <tr
                               key={row.tier}
@@ -1367,6 +1367,13 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
                     <option value="ticket">Submit Bug / Hardware Diagnostic Ticket</option>
                     <option value="feedback">Send Platform Suggestion / Feedback</option>
                   </select>
+                  <div style={{ marginTop: '7px', fontSize: '10.5px', color: '#94a3b8', lineHeight: 1.5 }}>
+                    {contactCategory === 'ticket'
+                      ? 'Use this for a problem that needs investigation. CHIXUS creates a unique ticket ID for tracking.'
+                      : contactCategory === 'feedback'
+                        ? 'Share an idea or suggestion about CHIXUS. This is recorded as feedback, not as a problem ticket.'
+                        : 'Ask a general question or make an enquiry to CHIXUS Support. No problem ticket is created.'}
+                  </div>
                 </div>
 
                 <div>
