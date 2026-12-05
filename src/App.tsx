@@ -11140,11 +11140,11 @@ export function App() {
   };
 
   const clearMessageHoldTimers = () => {
-    if (messageHoldTimerRef.current) {
+    if (messageHoldTimerRef.current !== null) {
       window.clearTimeout(messageHoldTimerRef.current);
       messageHoldTimerRef.current = null;
     }
-    if (messageHoldIntervalRef.current) {
+    if (messageHoldIntervalRef.current !== null) {
       window.clearInterval(messageHoldIntervalRef.current);
       messageHoldIntervalRef.current = null;
     }
@@ -11153,13 +11153,12 @@ export function App() {
   };
 
   const triggerMessageContextMenu = (msg: ChatMessage) => {
-    clearMessageHoldTimers();
+    // Mark the hold as completed before clearing timers so touchend cannot undo it.
     messageHoldTriggeredRef.current = true;
+    clearMessageHoldTimers();
     sound.playSuccess();
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try {
-        navigator.vibrate(60);
-      } catch {}
+      try { navigator.vibrate(60); } catch {}
     }
     setContextMenuMessage(msg);
   };
@@ -11171,43 +11170,40 @@ export function App() {
     messageHoldStartPosRef.current =
       clientX !== undefined && clientY !== undefined ? { x: clientX, y: clientY } : null;
     setHoldingMessageId(msg.id);
-    setHoldingMessageProgress(8);
-    const startTime = Date.now();
+    setHoldingMessageProgress(0);
+    const startedAt = Date.now();
     const HOLD_DURATION = 3000;
 
     messageHoldIntervalRef.current = window.setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const pct = Math.min(100, Math.round((elapsed / HOLD_DURATION) * 100));
-      setHoldingMessageProgress(pct);
+      const elapsed = Date.now() - startedAt;
+      setHoldingMessageProgress(Math.min(100, Math.round((elapsed / HOLD_DURATION) * 100)));
     }, 80);
 
+    // The menu opens from the timer itself; it does not depend on touchend firing.
     messageHoldTimerRef.current = window.setTimeout(() => {
       triggerMessageContextMenu(msg);
     }, HOLD_DURATION);
   };
 
   const moveMessageHold = (clientX: number, clientY: number) => {
-    if (!messageHoldStartPosRef.current || !holdingMessageId) return;
+    if (!messageHoldStartPosRef.current || messageHoldTimerRef.current === null) return;
     const dist = Math.hypot(
       clientX - messageHoldStartPosRef.current.x,
       clientY - messageHoldStartPosRef.current.y
     );
-    if (dist > 30) {
-      clearMessageHoldTimers();
-    }
+    // Allow normal finger drift; cancel only when the gesture is clearly a scroll.
+    if (dist > 60) clearMessageHoldTimers();
   };
 
-  const endMessageHold = (msg?: ChatMessage) => {
-    const elapsed = Date.now() - messageHoldStartTimeRef.current;
-    const wasHolding = holdingMessageId === msg?.id;
+  const endMessageHold = (_msg?: ChatMessage) => {
+    // If the three-second timer already fired, leave the options menu open.
+    if (messageHoldTriggeredRef.current) return;
     clearMessageHoldTimers();
-    if (msg && wasHolding && !messageHoldTriggeredRef.current && elapsed >= 3000) {
-      triggerMessageContextMenu(msg);
-    }
   };
 
   const cancelMessageHold = () => {
-    clearMessageHoldTimers();
+    // Mobile browsers can emit touchcancel during their own gesture handling.
+    // The hold timer remains authoritative; movement beyond 60px cancels it.
   };
 
   const handleTogglePinChatMessage = (msgId: string) => {
