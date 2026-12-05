@@ -1069,7 +1069,7 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
                             { tier: '★★ (2 Stars)', quota: '400 Scans / mo', attendance: '120 Mo Attendance', monthly: '$10 / mo', annual: '$120 / yr' },
                             { tier: '★★★ (3 Stars)', quota: '800 Scans / mo', attendance: '240 Mo Attendance', monthly: '$20 / mo', annual: '$240 / yr' },
                             { tier: '★★★★ (4 Stars)', quota: '1,600 Scans / mo', attendance: '480 Mo Attendance', monthly: '$40 / mo', annual: '$480 / yr' },
-                            { tier: '★★★★★ (5 Stars)', quota: 'UNLIMITED', attendance: 'Full Enterprise', monthly: 'Enterprise', annual: '$700 / year' }
+                            { tier: '★★★★★ (5 Stars)', quota: 'UNLIMITED', attendance: 'Unlimited', monthly: 'Unlimited', annual: '$700 / year' }
                           ].map((row, idx) => (
                             <tr
                               key={row.tier}
