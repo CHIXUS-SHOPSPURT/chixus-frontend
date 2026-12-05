@@ -12380,15 +12380,25 @@ export function App() {
         setCoverUrl(result);
         setEditCoverPreview(result);
         if (myNodeId) {
-          localforage.setItem(`chixus_idb_cover_v2_${myNodeId}`, result).catch(() => {});
+          await localforage.setItem(`chixus_idb_cover_v2_${myNodeId}`, result);
         }
-        if (currentUserProfile) {
-          const updatedProf = { ...currentUserProfile, coverUrl: result };
-          setCurrentUserProfile(updatedProf);
-          safeSaveUserProfileToStorage(updatedProf);
+        const updatedProf = { ...(currentUserProfile || {}), secretId: myNodeId, coverUrl: result };
+        setCurrentUserProfile(updatedProf as any);
+        safeSaveUserProfileToStorage(updatedProf);
+        if (getAuthToken()) {
+          const response = await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+            method: 'PUT',
+            credentials: 'include',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ coverUrl: result })
+          });
+          if (!response.ok) {
+            triggerToast('Cover photo saved on this device, but cloud sync failed. Please retry.');
+            return;
+          }
         }
         sound.playSuccess();
-        triggerToast('🖼️ Profile cover banner updated!');
+        triggerToast('🖼️ Cover photo saved and synchronized to your CHIXUS account!');
       };
       reader.readAsDataURL(file);
     }
@@ -12434,7 +12444,7 @@ export function App() {
       safeSetLocalStorage('chixus_avatar_v7', finalAvatar);
     }
     if (editCoverPreview && myNodeId) {
-      localforage.setItem(`chixus_idb_cover_v2_${myNodeId}`, editCoverPreview).catch(() => {});
+      await localforage.setItem(`chixus_idb_cover_v2_${myNodeId}`, editCoverPreview);
     }
 
     const baseProfile = currentUserProfile || {
@@ -12461,6 +12471,29 @@ export function App() {
     };
     setCurrentUserProfile(updated);
     safeSaveUserProfileToStorage(updated);
+
+    // Persist both profile images and profile metadata to the authenticated cloud profile.
+    if (getAuthToken()) {
+      try {
+        const response = await fetch(API_ENDPOINTS.USERS_PROFILE_UPDATE(), {
+          method: 'PUT',
+          credentials: 'include',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            headline: updatedHeadline,
+            summary: editSummaryInput,
+            location: updatedLocation,
+            avatarUrl: finalAvatar,
+            coverUrl: editCoverPreview
+          })
+        });
+        if (!response.ok) {
+          triggerToast('Profile saved locally, but cloud synchronization failed. Please retry.');
+        }
+      } catch {
+        triggerToast('Profile saved locally, but cloud synchronization failed. Please retry.');
+      }
+    }
 
     // Update registered users list in localStorage strictly for this operator's Node ID
     try {
