@@ -1059,7 +1059,7 @@ interface ChatMessage {
   timestamp: string;
   createdAt?: number;
   isPinned?: boolean;
-  deliveryStatus?: 'sent' | 'delivered' | 'read';
+  deliveryStatus?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 }
 
 interface ScanLog {
@@ -11914,7 +11914,7 @@ export function App() {
       cleanChatText ||
       (attachedFile ? `📎 ${attachedFile.name}` : attachedAudio ? '🎤' : attachedAudioTrans ? '🎤 Voice transcript' : '');
 
-    const initialDeliveryStatus: 'sent' | 'delivered' | 'read' = isChixusAiBot ? 'delivered' : 'sent';
+    const initialDeliveryStatus: 'sending' | 'delivered' = isChixusAiBot ? 'delivered' : 'sending';
 
     const newMsg: ChatMessage = {
       id: msgId,
@@ -12196,9 +12196,9 @@ export function App() {
             }).catch(() => null);
             const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
             if (!sendReceiptRes?.ok || !sendReceiptData?.id) {
-              triggerToast('CHIXUS could not deliver this message. Please retry when your connection is stable.');
+              triggerToast('CHIXUS could not deliver this message. It is marked as failed; please retry.');
               setChatMessages((prev) =>
-                prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'sent' } : m))
+                prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m))
               );
             } else {
               setChatMessages((prev) =>
@@ -12206,10 +12206,12 @@ export function App() {
               );
             }
           } else {
-            triggerToast('Message is still on this device. CHIXUS could not send it because the recipient ID or signed-in session is missing.');
+            setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m)));
+            triggerToast('Message could not be sent because the recipient ID or signed-in session is missing.');
           }
         } catch (sendError) {
-          triggerToast('Message is still on this device. CHIXUS could not confirm delivery. Please retry.');
+          setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m)));
+          triggerToast('CHIXUS could not confirm delivery. The message is marked as failed; please retry.');
         }
       }
     }
