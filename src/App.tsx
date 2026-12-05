@@ -20148,9 +20148,9 @@ export function App() {
                     )}
                   </div>
 
-                  {/* Chat Input Bar with Three-Dot Emoji Menu (🎤, 📷, 📁) */}
+                  {/* Chat Message Editor */}
                   <form
-                    onSubmit={handleSendMessage}
+                    onSubmit={handleSaveEditedChatMessage}
                     style={{
                       position: 'relative',
                       padding: '10px 12px',
@@ -20183,27 +20183,7 @@ export function App() {
                       }}
                     />
 
-                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingChatMessage(null);
-                          setEditingChatMessageText('');
-                        }}
-                        style={{
-                          padding: '8px 14px',
-                          borderRadius: '8px',
-                          background: '#1e293b',
-                          border: '1px solid #334155',
-                          color: '#cbd5e1',
-                          fontSize: '11px',
-                          fontFamily: 'monospace',
-                          fontWeight: 'bold',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Cancel
-                      </button>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button
                         type="submit"
                         disabled={!safeTrim(editingChatMessageText)}
@@ -20221,10 +20201,9 @@ export function App() {
                           cursor: !safeTrim(editingChatMessageText) ? 'not-allowed' : 'pointer'
                         }}
                       >
-                        Save Changes
+                        Send
                       </button>
-                    </div>
-                  </form>
+                    </div>                  </form>
                 </div>
               )}
             </div>
