@@ -1865,7 +1865,9 @@ export async function generateSmartChixusAiReply(
     if (successReply) {
       return successReply;
     }
-    if ((imageAttachment || audioAttachment || fileAttachment) && lastRequestFailure) {
+    // Surface backend/network failures for text prompts too. Do not silently
+    // turn a failed Qorvex request into a fabricated local answer.
+    if (lastRequestFailure) {
       return lastRequestFailure;
     }
   } catch {
@@ -2298,9 +2300,6 @@ Chinaza Success Joseph designed CHIXUS as a Visual Fault Inspector, Engineering 
     return `Hello ${greetName}! I am Qorvex. Ask me any question on any topic — general knowledge, science, math, daily life, Electrical, Electronics, Mechanical engineering, or anything about the CHIXUS app!`;
   }
 
-  // 17. COMPREHENSIVE INTELLIGENT SYNTHESIS FOR ANY ARBITRARY QUESTION (OFFLINE RESILIENCE)
-  return `Hello ${greetName}! Regarding your question on "${cleanInput}":\n\n` +
-    `• Engineering & Technical Analysis: In circuit engineering and system operations, "${cleanInput}" involves standard voltage regulation, proper grounding, and signal path verification.\n` +
-    `• Practical Operational Advice: Ensure all electronic junctions and hardware conform to IPC-A-610 standards. If this relates to application configuration, check the Settings & Privacy or Help Center drawers for full step-by-step procedures.\n\n` +
-    `Feel free to ask a follow-up question, attach a circuit photo for automated defect inspection, or upload documentation for instant optical reading!`;
+  // Never invent an answer when the online Qorvex service is unavailable.
+  return "Qorvex could not reach its online answer service. Please try again in a moment.";
 }
