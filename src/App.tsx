@@ -11126,13 +11126,11 @@ export function App() {
     }
   };
 
-  const endContactHold = (contact?: Contact) => {
-    const elapsed = Date.now() - contactHoldStartTimeRef.current;
-    const wasHolding = holdingContactId === contact?.id;
+  const endContactHold = (_contact?: Contact) => {
+    // The 3-second timer is the only path that opens the menu.
+    // Releasing early must cancel the hold, never open it at 1.2 seconds.
+    if (contactHoldTriggeredRef.current) return;
     clearContactHoldTimers();
-    if (contact && wasHolding && !contactHoldTriggeredRef.current && elapsed >= 1200) {
-      triggerContactContextMenu(contact);
-    }
   };
 
   const cancelContactHold = () => {
@@ -18980,7 +18978,7 @@ export function App() {
                             key={c.id}
                             role="button"
                             tabIndex={0}
-                            onMouseDown={(e) => startContactHold(c, e.clientX, e.clientY)}
+                            onMouseDown={(e) => { if (e.button === 0) startContactHold(c, e.clientX, e.clientY); }}
                             onMouseMove={(e) => moveContactHold(e.clientX, e.clientY)}
                             onMouseUp={() => endContactHold(c)}
                             onTouchStart={(e) => {
@@ -18991,7 +18989,7 @@ export function App() {
                               const t = e.touches[0];
                               if (t) moveContactHold(t.clientX, t.clientY);
                             }}
-                            onTouchEnd={() => endContactHold(c)}
+                            onTouchEnd={() => endContactHold(c)}\n                            onTouchCancel={() => cancelContactHold()}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -28769,7 +28767,7 @@ export function App() {
                       {cleanAiMessageText(contextMenuMessage.text || '')}
                     </div>
                     <button type="button" onClick={() => {
-                      const sender = contextMenuMessage.sender === 'me' ? userName : (activePeer?.name || 'Operator');
+                      const replyContact = (isGuestMode ? [defaultChixusBotContact] : contacts).find((contact) => contact.id === contextMenuMessage.contactId);\n                      const sender = contextMenuMessage.sender === 'me' ? userName : (replyContact?.name || 'Operator');
                       const quoted = cleanAiMessageText(contextMenuMessage.text || '').slice(0, 500);
                       setNewChatText((prev) => prev ? `${prev}\n\nReplying to ${sender}: ${quoted}\n` : `Replying to ${sender}: ${quoted}\n`);
                       setContextMenuMessage(null);
