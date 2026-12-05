@@ -28061,44 +28061,21 @@ export function App() {
                   boxSizing: 'border-box'
                 }}
               />
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingPostTarget(null);
-                    setEditingPostContent('');
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    borderRadius: '8px',
-                    background: darkModeTheme ? '#161b26' : '#f1f5f9',
-                    border: darkModeTheme ? '1px solid #334155' : '1px solid #cbd5e1',
-                    color: darkModeTheme ? '#cbd5e1' : '#334155',
-                    fontSize: '12px',
-                    fontFamily: 'monospace',
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="tactical-brushed-silver-btn"
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    fontFamily: 'monospace',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Save Changes
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="tactical-brushed-silver-btn"
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontFamily: 'monospace',
+                  fontWeight: 900,
+                  cursor: 'pointer'
+                }}
+              >
+                Send
+              </button>
             </form>
           </div>
         )}
