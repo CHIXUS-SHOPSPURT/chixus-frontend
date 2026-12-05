@@ -20256,7 +20256,7 @@ export function App() {
                         flexShrink: 0
                       }}
                     >
-                      {isChixusAiTyping ? 'Sending…' : 'Send'}
+                      Send
                     </button>
                   </form>
 
@@ -25977,7 +25977,7 @@ export function App() {
                 );
                 const canViewNodeDetails = isSelfNode || isNodeConnected || selectedUserNode.isPublic !== false;
                 const canViewNodeMetrics = isSelfNode || (canViewNodeDetails && selectedUserNode.showInspectionCounts !== false);
-                const canViewNodeContact = isSelfNode || (canViewNodeDetails && selectedUserNode.showContactInfo === true);
+                const canViewNodeContact = false;
                 const isNodeOnline = isUserTrulyOnline({
                   id: nodeOpId || selectedUserNode.id,
                   name: selectedUserNode.name
