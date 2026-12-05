@@ -20274,7 +20274,7 @@ export function App() {
                           cursor: !safeTrim(editingChatMessageText) ? 'not-allowed' : 'pointer'
                         }}
                       >
-                        Send
+                        Save Changes
                       </button>
                     </div>                  </form>
                 </div>
