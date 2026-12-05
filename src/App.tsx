@@ -11102,7 +11102,7 @@ export function App() {
     setHoldingContactId(contact.id);
     setHoldingContactProgress(8);
     const startTime = Date.now();
-    const HOLD_DURATION = 2200; // Human 3-second count ("1... 2... 3")
+    const HOLD_DURATION = 3000; // Require the full three-second press
 
     contactHoldIntervalRef.current = window.setInterval(() => {
       const elapsed = Date.now() - startTime;
@@ -11201,7 +11201,7 @@ export function App() {
     const elapsed = Date.now() - messageHoldStartTimeRef.current;
     const wasHolding = holdingMessageId === msg?.id;
     clearMessageHoldTimers();
-    if (msg && wasHolding && !messageHoldTriggeredRef.current && elapsed >= 1200) {
+    if (msg && wasHolding && !messageHoldTriggeredRef.current && elapsed >= 3000) {
       triggerMessageContextMenu(msg);
     }
   };
@@ -19660,6 +19660,8 @@ export function App() {
                                   if (t) moveMessageHold(t.clientX, t.clientY);
                                 }}
                                 onTouchEnd={() => endMessageHold(msg)}
+                                onTouchCancel={cancelMessageHold}
+                                onMouseLeave={cancelMessageHold}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -23375,6 +23377,72 @@ export function App() {
                   })
                 )}
               </div>
+
+              {/* Three-second message hold options */}
+              {contextMenuMessage && (
+                <div
+                  role="presentation"
+                  onClick={() => setContextMenuMessage(null)}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10036,
+                    background: 'rgba(6, 9, 15, 0.78)',
+                    backdropFilter: 'blur(5px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '18px'
+                  }}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Message options"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      maxWidth: '320px',
+                      background: '#161923',
+                      border: '1px solid #30394b',
+                      borderRadius: '16px',
+                      padding: '14px',
+                      boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '9px',
+                      color: '#e2e8f0'
+                    }}
+                  >
+                    <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '2px' }}>Message options</div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.45, maxHeight: '68px', overflow: 'hidden' }}>
+                      {cleanAiMessageText(contextMenuMessage.text || '')}
+                    </div>
+                    <button type="button" onClick={() => handleTogglePinChatMessage(contextMenuMessage.id)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      {contextMenuMessage.isPinned ? 'Unpin message' : 'Pin message'}
+                    </button>
+                    {contextMenuMessage.sender === 'me' && (
+                      <button type="button" onClick={() => handleOpenEditChatMessage(contextMenuMessage)}
+                        style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                        Edit message
+                      </button>
+                    )}
+                    <button type="button" onClick={() => void handleCopyChatMessage(contextMenuMessage)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      Copy message
+                    </button>
+                    <button type="button" onClick={() => void handleShareChatMessage(contextMenuMessage)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      Share message
+                    </button>
+                    <button type="button" onClick={() => setContextMenuMessage(null)}
+                      style={{ padding: '10px', borderRadius: '9px', border: '1px solid #475569', background: 'transparent', color: '#94a3b8', cursor: 'pointer' }}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* 3-Second Hold Context Menu on Notification Item: Delete Message */}
               {contextMenuNotification && (
