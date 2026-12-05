@@ -217,7 +217,8 @@ export const API_ENDPOINTS = {
   AI_CHAT: () => `${getBackendBaseUrl()}/api/ai/chixus-chat`,
   AI_QORVEX_CHAT: () => `${getBackendBaseUrl()}/api/ai/qorvex-chat`,
   AI_SCAN_ANALYZE: () => `${getBackendBaseUrl()}/api/ai/scan-analyze`,
-  SUPPORT_TICKET: () => `${getBackendBaseUrl()}/api/support/ticket`
+  SUPPORT_TICKET: () => `${getBackendBaseUrl()}/api/support/ticket`,
+  SUPPORT_CONTACT: () => `${getBackendBaseUrl()}/api/support/contact`
 };
 
 const INTERNAL_ERROR_PATTERN =
