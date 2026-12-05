@@ -8059,7 +8059,8 @@ export function App() {
       contactId,
       sender: 'me',
       text: cleanMsg,
-      timestamp: timeStr
+      timestamp: timeStr,
+      deliveryStatus: 'sending'
     };
 
     setChatMessages((prev) => [...prev, newMsg]);
@@ -8133,6 +8134,7 @@ export function App() {
       );
 
       if (!myId || !cleanTargetId || !getAuthToken()) {
+        setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m)));
         triggerToast('Message was saved on this device but could not be delivered. Please check the recipient account and sign-in.');
         return;
       }
@@ -8147,16 +8149,20 @@ export function App() {
       }).catch(() => null);
       const sendReceiptData = sendReceiptRes ? await sendReceiptRes.json().catch(() => null) : null;
       if (!sendReceiptRes?.ok || !sendReceiptData?.id) {
-        triggerToast('CHIXUS could not deliver this message. It has not been marked as sent. Please retry.');
+        triggerToast('CHIXUS could not deliver this message. It is marked as failed; please retry.');
         setChatMessages((prev) =>
-          prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'sent' } : m))
+          prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m))
         );
         return;
       }
       setChatMessages((prev) =>
         prev.map((m) => (m.id === msgId ? { ...m, id: String(sendReceiptData.id), deliveryStatus: sendReceiptData.deliveryStatus || 'sent' } : m))
       );
-    } catch {}
+    } catch {
+      setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, deliveryStatus: 'failed' } : m)));
+      triggerToast('CHIXUS could not confirm delivery. The message is marked as failed; please retry.');
+      return;
+    }
 
     triggerToast(`💬 Message sent to ${targetName}!`);
   };
