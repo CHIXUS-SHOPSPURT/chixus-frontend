@@ -18989,7 +18989,8 @@ export function App() {
                               const t = e.touches[0];
                               if (t) moveContactHold(t.clientX, t.clientY);
                             }}
-                            onTouchEnd={() => endContactHold(c)}\n                            onTouchCancel={() => cancelContactHold()}
+                            onTouchEnd={() => endContactHold(c)}
+                            onTouchCancel={() => cancelContactHold()}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -28767,7 +28768,8 @@ export function App() {
                       {cleanAiMessageText(contextMenuMessage.text || '')}
                     </div>
                     <button type="button" onClick={() => {
-                      const replyContact = (isGuestMode ? [defaultChixusBotContact] : contacts).find((contact) => contact.id === contextMenuMessage.contactId);\n                      const sender = contextMenuMessage.sender === 'me' ? userName : (replyContact?.name || 'Operator');
+                      const replyContact = (isGuestMode ? [defaultChixusBotContact] : contacts).find((contact) => contact.id === contextMenuMessage.contactId);
+                      const sender = contextMenuMessage.sender === 'me' ? userName : (replyContact?.name || 'Operator');
                       const quoted = cleanAiMessageText(contextMenuMessage.text || '').slice(0, 500);
                       setNewChatText((prev) => prev ? `${prev}\n\nReplying to ${sender}: ${quoted}\n` : `Replying to ${sender}: ${quoted}\n`);
                       setContextMenuMessage(null);
