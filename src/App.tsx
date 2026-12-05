@@ -21661,6 +21661,91 @@ export function App() {
         />
       </div>
 
+        {/* Global three-second message options overlay; kept outside drawers so it is visible in chat. */}
+              {contextMenuMessage && (
+                <div
+                  role="presentation"
+                  onClick={() => setContextMenuMessage(null)}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10036,
+                    background: 'rgba(6, 9, 15, 0.78)',
+                    backdropFilter: 'blur(5px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '18px'
+                  }}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Message options"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      maxWidth: '320px',
+                      background: '#161923',
+                      border: '1px solid #30394b',
+                      borderRadius: '16px',
+                      padding: '14px',
+                      boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '9px',
+                      color: '#e2e8f0'
+                    }}
+                  >
+                    <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '2px' }}>Message options</div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.45, maxHeight: '68px', overflow: 'hidden' }}>
+                      {cleanAiMessageText(contextMenuMessage.text || '')}
+                    </div>
+                    <button type="button" onClick={() => {
+                      const sender = contextMenuMessage.sender === 'me' ? userName : (activePeer?.name || 'Operator');
+                      const quoted = cleanAiMessageText(contextMenuMessage.text || '').slice(0, 500);
+                      setNewChatText((prev) => prev ? `${prev}\n\nReplying to ${sender}: ${quoted}\n` : `Replying to ${sender}: ${quoted}\n`);
+                      setContextMenuMessage(null);
+                      triggerToast('Reply text added to the message composer.');
+                    }}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      Reply
+                    </button>
+                    <button type="button" onClick={() => handleTogglePinChatMessage(contextMenuMessage.id)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      {contextMenuMessage.isPinned ? 'Unpin message' : 'Pin message'}
+                    </button>
+                    {contextMenuMessage.sender === 'me' && (
+                      <button type="button" onClick={() => handleOpenEditChatMessage(contextMenuMessage)}
+                        style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                        Edit message
+                      </button>
+                    )}
+                    <button type="button" onClick={() => {
+                      const id = contextMenuMessage.id;
+                      setContextMenuMessage(null);
+                      handleDeleteSingleChatMessage(id);
+                    }}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid rgba(239,68,68,0.5)', background: 'rgba(127,29,29,0.25)', color: '#fca5a5', textAlign: 'left', cursor: 'pointer' }}>
+                      Delete message
+                    </button>
+                    <button type="button" onClick={() => void handleCopyChatMessage(contextMenuMessage)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      Copy message
+                    </button>
+                    <button type="button" onClick={() => void handleShareChatMessage(contextMenuMessage)}
+                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
+                      Share message
+                    </button>
+                    <button type="button" onClick={() => setContextMenuMessage(null)}
+                      style={{ padding: '10px', borderRadius: '9px', border: '1px solid #475569', background: 'transparent', color: '#94a3b8', cursor: 'pointer' }}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+
         {/* Global Toast Feedback Banner */}
         {toastFeedback && (
           <div
@@ -23390,72 +23475,6 @@ export function App() {
                   })
                 )}
               </div>
-
-              {/* Three-second message hold options */}
-              {contextMenuMessage && (
-                <div
-                  role="presentation"
-                  onClick={() => setContextMenuMessage(null)}
-                  style={{
-                    position: 'fixed',
-                    inset: 0,
-                    zIndex: 10036,
-                    background: 'rgba(6, 9, 15, 0.78)',
-                    backdropFilter: 'blur(5px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '18px'
-                  }}
-                >
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Message options"
-                    onClick={(e) => e.stopPropagation()}
-                    style={{
-                      width: '100%',
-                      maxWidth: '320px',
-                      background: '#161923',
-                      border: '1px solid #30394b',
-                      borderRadius: '16px',
-                      padding: '14px',
-                      boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '9px',
-                      color: '#e2e8f0'
-                    }}
-                  >
-                    <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '2px' }}>Message options</div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.45, maxHeight: '68px', overflow: 'hidden' }}>
-                      {cleanAiMessageText(contextMenuMessage.text || '')}
-                    </div>
-                    <button type="button" onClick={() => handleTogglePinChatMessage(contextMenuMessage.id)}
-                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
-                      {contextMenuMessage.isPinned ? 'Unpin message' : 'Pin message'}
-                    </button>
-                    {contextMenuMessage.sender === 'me' && (
-                      <button type="button" onClick={() => handleOpenEditChatMessage(contextMenuMessage)}
-                        style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
-                        Edit message
-                      </button>
-                    )}
-                    <button type="button" onClick={() => void handleCopyChatMessage(contextMenuMessage)}
-                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
-                      Copy message
-                    </button>
-                    <button type="button" onClick={() => void handleShareChatMessage(contextMenuMessage)}
-                      style={{ padding: '11px', borderRadius: '9px', border: '1px solid #334155', background: '#202636', color: '#e2e8f0', textAlign: 'left', cursor: 'pointer' }}>
-                      Share message
-                    </button>
-                    <button type="button" onClick={() => setContextMenuMessage(null)}
-                      style={{ padding: '10px', borderRadius: '9px', border: '1px solid #475569', background: 'transparent', color: '#94a3b8', cursor: 'pointer' }}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* 3-Second Hold Context Menu on Notification Item: Delete Message */}
               {contextMenuNotification && (
