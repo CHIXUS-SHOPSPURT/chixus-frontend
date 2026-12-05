@@ -4809,8 +4809,19 @@ export function App() {
         setHasLoadedFeed(true);
       }
     };
+    // Keep the feed current without repeatedly downloading the full directory while idle.
     syncOperatorAndPosts();
-    const pollInterval = setInterval(syncOperatorAndPosts, 3500);
+    const pollInterval = window.setInterval(() => {
+      if (activeTab === 'feed' && document.visibilityState === 'visible') {
+        syncOperatorAndPosts();
+      }
+    }, 30000);
+    const onFeedVisibility = () => {
+      if (activeTab === 'feed' && document.visibilityState === 'visible') {
+        syncOperatorAndPosts();
+      }
+    };
+    document.addEventListener('visibilitychange', onFeedVisibility);
     const onStorageSync = (ev: StorageEvent) => {
       if (
         !ev.key ||
@@ -4825,6 +4836,7 @@ export function App() {
     window.addEventListener('storage', onStorageSync);
     return () => {
       clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', onFeedVisibility);
       window.removeEventListener('storage', onStorageSync);
     };
   }, [currentUserProfile?.secretId, generatedSecretID, userName, userLocation, userHeadline, avatarUrl, activeTab, isGuestMode, onboardStage, feedRetryTick]);
@@ -5951,13 +5963,21 @@ export function App() {
     };
 
     syncPresence();
-    timer = setInterval(syncPresence, 15000);
+    // Presence TTL is 90 seconds; a 30-second heartbeat keeps users online with fewer requests.
+    timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') syncPresence();
+    }, 30000);
+    const onPresenceVisibility = () => {
+      if (document.visibilityState === 'visible') syncPresence();
+    };
+    document.addEventListener('visibilitychange', onPresenceVisibility);
     window.addEventListener('pagehide', handleDisconnectBeacon);
     window.addEventListener('beforeunload', handleDisconnectBeacon);
 
     return () => {
       isCancelled = true;
       if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', onPresenceVisibility);
       window.removeEventListener('pagehide', handleDisconnectBeacon);
       window.removeEventListener('beforeunload', handleDisconnectBeacon);
     };
