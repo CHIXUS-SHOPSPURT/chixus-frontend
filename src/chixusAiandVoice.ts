@@ -1781,7 +1781,7 @@ export async function generateSmartChixusAiReply(
       prompt: effectivePrompt,
       operatorName: appContext?.currentUser?.name,
       operatorId: appContext?.currentUser?.operatorId,
-      recentMessages: (recentMessages || []).slice(-10).map((item) => {
+      recentMessages: (recentMessages || []).slice(-30).map((item) => {
         if (audioAttachment) {
           return {
             sender: item.sender,
@@ -1822,7 +1822,7 @@ export async function generateSmartChixusAiReply(
             }
           };
           xhr.upload.onload = () => {
-            onProgress?.('processing', 100, 'Upload complete. Waiting for CHIXUS Qorvex and Gemini to process it…');
+            onProgress?.('processing', 100, 'Upload complete. Waiting for Qorvex to process it…');
           };
           xhr.onload = () => {
             let parsed: any = null;
