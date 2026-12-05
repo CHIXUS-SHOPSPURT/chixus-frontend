@@ -19648,13 +19648,33 @@ export function App() {
                             return (
                               <div
                                 key={msg.id}
+                                // Touch screens use native touch events. Pointer cancellation during
+                                // mobile scrolling must not cancel a stationary three-second press.
+                                onTouchStart={(e) => {
+                                  const touch = e.touches[0];
+                                  if (!touch) return;
+                                  startMessageHold(msg, touch.clientX, touch.clientY);
+                                }}
+                                onTouchMove={(e) => {
+                                  const touch = e.touches[0];
+                                  if (touch) moveMessageHold(touch.clientX, touch.clientY);
+                                }}
+                                onTouchEnd={() => endMessageHold(msg)}
+                                onTouchCancel={cancelMessageHold}
+                                // Mouse/trackpad continue to use pointer events.
                                 onPointerDown={(e) => {
-                                  if (e.button !== 0) return;
+                                  if (e.pointerType === 'touch' || e.button !== 0) return;
                                   startMessageHold(msg, e.clientX, e.clientY);
                                 }}
-                                onPointerMove={(e) => moveMessageHold(e.clientX, e.clientY)}
-                                onPointerUp={() => endMessageHold(msg)}
-                                onPointerCancel={cancelMessageHold}
+                                onPointerMove={(e) => {
+                                  if (e.pointerType !== 'touch') moveMessageHold(e.clientX, e.clientY);
+                                }}
+                                onPointerUp={(e) => {
+                                  if (e.pointerType !== 'touch') endMessageHold(msg);
+                                }}
+                                onPointerCancel={(e) => {
+                                  if (e.pointerType !== 'touch') cancelMessageHold();
+                                }}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -19668,7 +19688,8 @@ export function App() {
                                   gap: '8px',
                                   userSelect: 'none',
                                   WebkitUserSelect: 'none',
-                                  WebkitTouchCallout: 'none'
+                                  WebkitTouchCallout: 'none',
+                                  touchAction: 'pan-y'
                                 }}
                               >
                             <img
