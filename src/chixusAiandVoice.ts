@@ -1870,8 +1870,11 @@ export async function generateSmartChixusAiReply(
     if (lastRequestFailure) {
       return lastRequestFailure;
     }
-  } catch {
-    // Fallback to comprehensive engine if server routes are unreachable/offline
+  } catch (requestError) {
+    // Do not route failed online requests into the legacy local answer generator.
+    return requestError instanceof Error && requestError.message.trim()
+      ? requestError.message
+      : 'Qorvex could not reach its online answer service. Please try again in a moment.';
   }
 
   // Do not fabricate image, audio, or document understanding with the local text-only fallback.
