@@ -207,14 +207,22 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
   const [contactMessage, setContactMessage] = useState('');
   const [contactAttachmentName, setContactAttachmentName] = useState<string | null>(null);
   const [contactSuccessToast, setContactSuccessToast] = useState(false);
-  const [submittedTicketId, setSubmittedTicketId] = useState<string>('#TICK-4829-CHX');
+  const [contactSuccessMessage, setContactSuccessMessage] = useState('');
+  const [contactErrorMessage, setContactErrorMessage] = useState('');
+  const [submittedTicketId, setSubmittedTicketId] = useState<string | null>(null);
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactSubject.trim() || !contactMessage.trim()) return;
 
+    const isTicket = contactCategory === 'ticket';
+    setContactSuccessToast(false);
+    setContactSuccessMessage('');
+    setContactErrorMessage('');
+    setSubmittedTicketId(null);
+
     try {
-      const res = await fetch(API_ENDPOINTS.SUPPORT_TICKET(), {
+      const res = await fetch(isTicket ? API_ENDPOINTS.SUPPORT_TICKET() : API_ENDPOINTS.SUPPORT_CONTACT(), {
         method: 'POST',
         credentials: 'include',
         headers: getAuthHeaders(),
@@ -222,10 +230,10 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
           name: userName || 'Operator',
           email: userEmail || 'operator@chixus.network',
           operator_id: operatorId || '',
-          subject: contactSubject,
-          message: contactMessage,
-          category: contactCategory === 'ticket' ? 'Technical Support' : contactCategory === 'feedback' ? 'User Feedback' : 'General Support',
-          priority: 'High',
+          subject: contactSubject.trim(),
+          message: contactMessage.trim(),
+          category: isTicket ? 'Technical Support' : contactCategory === 'feedback' ? 'User Feedback' : 'General Support',
+          priority: isTicket ? 'High' : 'Normal',
           attachment: contactAttachmentName,
           operatorId: operatorId || '',
           operatorName: userName,
@@ -233,19 +241,38 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
         })
       });
       const data = await res.json().catch(() => null);
-      if (data?.ticketId) {
-        setSubmittedTicketId(data.ticketId);
+      if (!res.ok || data?.status === 'error') {
+        throw new Error(data?.detail || data?.message || 'CHIXUS could not submit this message. Please try again.');
       }
-    } catch {}
 
-    setContactSuccessToast(true);
-    setTimeout(() => {
-      setContactSuccessToast(false);
-      setIsContactModalOpen(false);
-      setContactSubject('');
-      setContactMessage('');
-      setContactAttachmentName(null);
-    }, 4500);
+      if (isTicket) {
+        const ticketId = data?.ticket_id || data?.ticketId;
+        if (!ticketId) throw new Error('The ticket service did not return a ticket ID. Please try again.');
+        setSubmittedTicketId(String(ticketId));
+        setContactSuccessMessage(data?.brevo_dispatched
+          ? 'Your issue has been logged and sent to CHIXUS Support. Keep this ID for follow-up.'
+          : 'Your issue has been logged. Email delivery is temporarily unavailable; keep this ID for follow-up.');
+      } else if (contactCategory === 'feedback') {
+        setContactSuccessMessage(data?.brevo_dispatched
+          ? 'Thank you. Your feedback has been sent to the CHIXUS team. No problem ticket was created.'
+          : 'Thank you. Your feedback has been saved, but email delivery is temporarily unavailable. No problem ticket was created.');
+      } else {
+        setContactSuccessMessage(data?.brevo_dispatched
+          ? 'Your enquiry has been sent to CHIXUS Support. No problem ticket was created.'
+          : 'Your enquiry has been saved, but email delivery is temporarily unavailable. No problem ticket was created.');
+      }
+
+      setContactSuccessToast(true);
+      window.setTimeout(() => {
+        setContactSuccessToast(false);
+        setIsContactModalOpen(false);
+        setContactSubject('');
+        setContactMessage('');
+        setContactAttachmentName(null);
+      }, 4500);
+    } catch (error) {
+      setContactErrorMessage(error instanceof Error ? error.message : 'Unable to submit your message. Please try again.');
+    }
   };
 
   if (!isOpen) return null;
@@ -631,7 +658,7 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
                       cursor: 'pointer'
                     }}
                   >
-                    {tr('Submit Ticket', selectedLanguage)}
+                    {contactCategory === 'ticket' ? 'Submit Ticket' : contactCategory === 'feedback' ? 'Send Feedback' : 'Send Message'}
                   </button>
                   <button
                     type="button"
@@ -1425,8 +1452,15 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
 
                 {contactSuccessToast && (
                   <div id="support-ticket-success-alert" style={{ padding: '12px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#10b981', fontSize: '12px', fontFamily: 'monospace', lineHeight: '1.5' }}>
-                    <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>✅ Ticket {submittedTicketId} Logged</div>
-                    <div>Your complaint has been dispatched to CHIXUS Support. A confirmation receipt has been sent to your email.</div>
+                    {contactCategory === 'ticket' && submittedTicketId && (
+                      <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>✅ Ticket #{submittedTicketId} Created</div>
+                    )}
+                    <div>{contactSuccessMessage}</div>
+                  </div>
+                )}
+                {contactErrorMessage && (
+                  <div id="support-ticket-error-alert" role="alert" style={{ padding: '12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid #ef4444', color: '#f87171', fontSize: '12px', fontFamily: 'monospace' }}>
+                    {contactErrorMessage}
                   </div>
                 )}
 
