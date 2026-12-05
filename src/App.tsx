@@ -20148,6 +20148,79 @@ export function App() {
                     )}
                   </div>
 
+                  {/* Text-only direct message composer. Keep this outside the scroll stream. */}
+                  <form
+                    id="chixus-direct-message-composer"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!safeTrim(newChatText) || isChixusAiTyping) return;
+                      void handleSendMessage(e);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      background: '#11131a',
+                      borderTop: '1px solid #232634'
+                    }}
+                  >
+                    <textarea
+                      id="chixus-direct-message-input"
+                      rows={1}
+                      value={newChatText}
+                      onChange={(e) => setNewChatText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (safeTrim(newChatText) && !isChixusAiTyping) {
+                            e.currentTarget.form?.requestSubmit();
+                          }
+                        }
+                      }}
+                      placeholder="Write a message..."
+                      aria-label="Write a message"
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: '40px',
+                        maxHeight: '120px',
+                        resize: 'vertical',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: '#0b0d13',
+                        border: '1px solid #2d3548',
+                        color: '#ffffff',
+                        fontSize: '12px',
+                        fontFamily: 'monospace',
+                        outline: 'none',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      id="chixus-direct-message-send"
+                      disabled={!safeTrim(newChatText) || isChixusAiTyping}
+                      style={{
+                        minHeight: '40px',
+                        padding: '0 16px',
+                        borderRadius: '10px',
+                        background: safeTrim(newChatText) && !isChixusAiTyping
+                          ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
+                          : '#334155',
+                        border: '1px solid #38bdf8',
+                        color: '#ffffff',
+                        fontSize: '11px',
+                        fontFamily: 'monospace',
+                        fontWeight: 800,
+                        cursor: safeTrim(newChatText) && !isChixusAiTyping ? 'pointer' : 'not-allowed',
+                        flexShrink: 0
+                      }}
+                    >
+                      {isChixusAiTyping ? 'Sending…' : 'Send'}
+                    </button>
+                  </form>
+
                   {/* Chat Message Editor */}
                   <form
                     onSubmit={handleSaveEditedChatMessage}
