@@ -203,13 +203,7 @@ export const DesktopQorvexPanel: React.FC<DesktopQorvexPanelProps> = ({
     contact.name === 'Qordex' ||
     contact.name === 'CHIXUS AI';
   const contactAvatar = isQorvex ? CHIXUS_AI_BOT_AVATAR : contact.avatar || CHIXUS_AI_BOT_AVATAR;
-  const hasSendablePayload = Boolean(
-    newChatText.trim() ||
-      chatImageAttachment ||
-      chatVoiceNoteAttachment ||
-      chatFileAttachment ||
-      isRecordingVoiceNote
-  );
+  const hasSendablePayload = Boolean(newChatText.trim());
   const pinnedMsgs = messages.filter((m) => m.isPinned);
   const latestPinned = pinnedMsgs.length > 0 ? pinnedMsgs[pinnedMsgs.length - 1] : null;
 
@@ -570,61 +564,6 @@ export const DesktopQorvexPanel: React.FC<DesktopQorvexPanelProps> = ({
           ))}
         </div>
 
-        {/* Live Voice Recording & Active Attachment Previews */}
-        {(isRecordingVoiceNote || chatImageAttachment || chatVoiceNoteAttachment || chatFileAttachment) && (
-          <div className="flex shrink-0 flex-col gap-1.5 border-t border-slate-800 bg-[#0b101b] px-3 py-2 text-[11px] font-mono text-sky-300">
-            {isRecordingVoiceNote && (
-              <div className="flex items-center justify-between gap-2 text-red-400 font-bold">
-                <span>
-                  🔴 🎤 {Math.floor(voiceNoteRecordingSeconds / 60)}:
-                  {String(voiceNoteRecordingSeconds % 60).padStart(2, '0')}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onStopVoiceRecording}
-                    className="rounded border border-emerald-500/70 bg-emerald-500/15 px-2 py-0.5 text-xs cursor-pointer"
-                    title="Finish recording"
-                  >
-                    ⏹️
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onCancelVoiceRecording}
-                    className="rounded border border-red-500/70 bg-red-500/15 px-2 py-0.5 text-xs cursor-pointer"
-                    title="Cancel recording"
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {(chatImageAttachment || chatVoiceNoteAttachment || chatFileAttachment) && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">
-                  {chatFileAttachment
-                    ? `📁 ${chatFileAttachment.name}`
-                    : chatImageAttachment
-                    ? '📷 Image attached'
-                    : '🎤 Voice note ready'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearImageAttachment();
-                    onClearVoiceAttachment();
-                    onClearFileAttachment();
-                  }}
-                  className="text-red-400 hover:text-red-300 font-bold cursor-pointer shrink-0"
-                >
-                  Remove
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Bottom Chat Input Bar */}
         <form
           onSubmit={(e) => {
@@ -633,54 +572,6 @@ export const DesktopQorvexPanel: React.FC<DesktopQorvexPanelProps> = ({
           }}
           className="relative flex shrink-0 items-end gap-2 border-t border-slate-800/90 bg-[#0a0f1a] px-2.5 py-2.5"
         >
-          <div ref={attachContainerRef} className="relative shrink-0">
-            <button
-              type="button"
-              id="desktop-qorvex-attach-btn"
-              onClick={onToggleAttachMenu}
-              title="Attachments (Voice, Image, Document)"
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border font-bold cursor-pointer transition-colors ${
-                isAttachMenuOpen
-                  ? 'border-sky-400 bg-sky-500/15 text-sky-300'
-                  : 'border-slate-700/70 bg-[#121928] text-slate-300 hover:border-sky-400/50 hover:text-white'
-              }`}
-            >
-              ⋯
-            </button>
-
-            {isAttachMenuOpen && (
-              <div className="absolute bottom-11 left-0 z-30 flex flex-col gap-1.5 rounded-xl border border-sky-400/50 bg-[#101625] p-1.5 shadow-2xl">
-                <button
-                  type="button"
-                  onClick={onSelectVoiceAttach}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#192236] hover:bg-[#222e48] text-base cursor-pointer"
-                  aria-label="Voice Note"
-                  title="Record Voice Note"
-                >
-                  🎤
-                </button>
-                <button
-                  type="button"
-                  onClick={onSelectCameraAttach}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#192236] hover:bg-[#222e48] text-base cursor-pointer"
-                  aria-label="Attach Image"
-                  title="Attach Image"
-                >
-                  📷
-                </button>
-                <button
-                  type="button"
-                  onClick={onSelectFileAttach}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#192236] hover:bg-[#222e48] text-base cursor-pointer"
-                  aria-label="Attach File"
-                  title="Attach File or Document"
-                >
-                  📁
-                </button>
-              </div>
-            )}
-          </div>
-
           <textarea
             ref={textareaRef}
             id="desktop-qorvex-input"
