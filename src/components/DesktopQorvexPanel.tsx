@@ -34,7 +34,7 @@ export interface DesktopQorvexChatMsg {
     dataUrl?: string;
   };
   isPinned?: boolean;
-  deliveryStatus?: 'sent' | 'delivered' | 'read';
+  deliveryStatus?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 }
 
 export interface DesktopQorvexContact {
