@@ -26193,28 +26193,7 @@ export function App() {
                           </div>
                         </div>
 
-                        {canViewNodeContact && (selectedUserNode.email || selectedUserNode.phoneNumber) ? (
-                          <div
-                            style={{
-                              padding: '10px',
-                              borderRadius: '8px',
-                              backgroundColor: '#27272a',
-                              border: '1px solid #3f3f46',
-                              fontSize: '10.5px',
-                              color: '#d4d4d8',
-                              fontFamily: 'monospace',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '4px'
-                            }}
-                          >
-                            <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                              Public Contact Info
-                            </div>
-                            {selectedUserNode.email ? <div>Email: {selectedUserNode.email}</div> : null}
-                            {selectedUserNode.phoneNumber ? <div>Phone: {selectedUserNode.phoneNumber}</div> : null}
-                          </div>
-                        ) : null}
+                        {/* Contact details are intentionally never rendered in public profile dossiers. */}
 
                         {/* Dossier Executive Summary */}
                         {selectedUserNode.summary && (
