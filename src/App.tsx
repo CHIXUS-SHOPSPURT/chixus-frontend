@@ -6716,6 +6716,7 @@ export function App() {
     isPeerProfileModalOpen,
     isSettingsDrawerOpen,
     isHelpCenterDrawerOpen,
+    isInspectLabOpen,
     isChatOpen,
     isNetworkAdminDrawerOpen,
     isSideDrawerOpen,
