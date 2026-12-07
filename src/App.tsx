@@ -6686,6 +6686,7 @@ export function App() {
     isPeerProfileModalOpen,
     isSettingsDrawerOpen,
     isHelpCenterDrawerOpen,
+    isInspectLabOpen,
     isChatOpen,
     isNetworkAdminDrawerOpen,
     isSideDrawerOpen,
@@ -6754,6 +6755,7 @@ export function App() {
       else if (state.isPeerProfileModalOpen) setIsPeerProfileModalOpen(false);
       else if (state.isSettingsDrawerOpen) setIsSettingsDrawerOpen(false);
       else if (state.isHelpCenterDrawerOpen) setIsHelpCenterDrawerOpen(false);
+      else if (state.isInspectLabOpen) setIsInspectLabOpen(false);
       else if (state.lightboxImage) setLightboxImage(null);
       else if (state.previewModalImage) setPreviewModalImage(null);
       else if (state.selectedDrawerAlert) setSelectedDrawerAlert(null);
