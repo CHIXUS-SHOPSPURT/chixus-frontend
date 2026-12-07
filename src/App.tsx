@@ -5078,7 +5078,6 @@ export function App() {
     traces: boolean;
     parts: boolean;
   }>({ surface: false, leads: false, traces: false, parts: false });
-  const [showRunScanPopup, setShowRunScanPopup] = useState<boolean>(false);
   const [bestCapturedFrame, setBestCapturedFrame] = useState<string | null>(null);
   const [cameraZoom, setCameraZoom] = useState<number>(1);
   const [isTorchOn, setIsTorchOn] = useState<boolean>(false);
@@ -5364,43 +5363,44 @@ export function App() {
     }, 280);
   };
 
-  const handleStopSpatialScanAndReview = () => {
-    if (spatialScanIntervalRef.current) {
+  const handleStopSpatialScanAndReview = async () => {
+    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
+
+    if (spatialScanIntervalRef.current !== null) {
       clearInterval(spatialScanIntervalRef.current);
       spatialScanIntervalRef.current = null;
     }
     setIsSpatialScanning(false);
     sound.playSuccess();
 
-    // Grab the highest resolution final snapshot
-    if (liveVideoRef.current) {
+    // Capture the final live frame and pass it directly to the existing
+    // authenticated inspection flow. Do not wait for an unrendered popup.
+    let finalSnap: string | null = null;
+    const video = liveVideoRef.current;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       try {
-        const vid = liveVideoRef.current;
-        const c = document.createElement('canvas');
-        c.width = vid.videoWidth || 1280;
-        c.height = vid.videoHeight || 720;
-        const ctx = c.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(vid, 0, 0, c.width, c.height);
-          const finalSnap = c.toDataURL('image/jpeg', 0.94);
-          setBestCapturedFrame(finalSnap);
-          setSelectedCircuitImage(finalSnap);
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          finalSnap = canvas.toDataURL('image/jpeg', 0.94);
         }
-      } catch {}
+      } catch {
+        finalSnap = null;
+      }
     }
 
-    setShowRunScanPopup(true);
-  };
-
-  const handleExecuteRunScanFromPopup = async () => {
-    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
-    setShowRunScanPopup(false);
-    sound.playClick();
-    const targetFrame = bestCapturedFrame || selectedCircuitImage;
+    const targetFrame = finalSnap || bestCapturedFrame || selectedCircuitImage;
     if (!targetFrame) {
-      triggerToast('⚠️ No captured frame available to scan.');
+      triggerToast('No camera frame was captured. Keep the camera open and try again.');
       return;
     }
+
+    setBestCapturedFrame(targetFrame);
+    setSelectedCircuitImage(targetFrame);
+    triggerToast('Spatial capture complete. Starting inspection...');
     await handleRunFastApiInspectScan(targetFrame);
   };
 
