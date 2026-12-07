@@ -70,6 +70,7 @@ import {
 } from 'lucide-react';
 import SettingsDrawerSplitView from './components/SettingsDrawerSplitView';
 import HelpCenterDrawerSplitView from './components/HelpCenterDrawerSplitView';
+import InspectLabPanel from './components/InspectLabPanel';
 import NetworkStatusIcon from './components/NetworkStatusIcon';
 import { OnboardingWelcomeScreen } from './components/OnboardingWelcomeScreen';
 import { ChixusLoadingSplash, type NetworkSyncResult } from './components/ChixusLoadingSplash';
@@ -2605,6 +2606,7 @@ export function App() {
   // Settings & Help Center Responsive Navigation Drawers
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
   const [isHelpCenterDrawerOpen, setIsHelpCenterDrawerOpen] = useState<boolean>(false);
+  const [isInspectLabOpen, setIsInspectLabOpen] = useState<boolean>(false);
   const [presenceVisibility, setPresenceVisibility] = useState<'public_live' | 'stealth_offline'>(() => {
     try {
       const saved = localStorage.getItem('chixus_presence_visibility_v1');
@@ -22724,6 +22726,37 @@ export function App() {
                   <ChevronRight style={{ width: '16px', height: '16px', color: '#38bdf8' }} />
                 </button>
 
+                <button
+                  type="button"
+                  id="admin-drawer-inspect-lab-btn"
+                  onClick={() => {
+                    sound.playClick();
+                    setIsNetworkAdminDrawerOpen(false);
+                    setIsInspectLabOpen(true);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '14px 16px',
+                    borderRadius: '10px',
+                    background: darkModeTheme ? 'rgba(139, 92, 246, 0.14)' : '#f5f3ff',
+                    border: '1.5px solid #8b5cf6',
+                    color: darkModeTheme ? '#ffffff' : '#6d28d9',
+                    fontSize: '13px',
+                    fontFamily: 'monospace',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Cpu style={{ width: '18px', height: '18px', color: '#a78bfa' }} />
+                    <span>INSPECT LAB</span>
+                  </div>
+                  <ChevronRight style={{ width: '16px', height: '16px', color: '#a78bfa' }} />
+                </button>
+
                 {/* ❓ Interactive Link: Help Center */}
                 <button
                   type="button"
@@ -28680,6 +28713,8 @@ export function App() {
           onToggleSoundFeedback={handleToggleSoundFeedback}
           onLogout={() => setShowLogoutConfirmModal(true)}
         />
+
+        <InspectLabPanel isOpen={isInspectLabOpen} onClose={() => setIsInspectLabOpen(false)} />
 
         <HelpCenterDrawerSplitView
           isOpen={isHelpCenterDrawerOpen}
