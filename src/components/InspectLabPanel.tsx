@@ -17,7 +17,7 @@ type UploadResult = {
   };
 };
 
-type AssessmentResult = { assessment?: { message?: string; candidates?: Array<{ profile_id: string; title: string; section: string; source: string; source_line: number; matched_terms: string[]; retrieval_relevance: number; score_type: string }> } };
+type AssessmentResult = { assessment?: { message?: string; notice?: string; next_information_to_collect?: string[]; evidence_summary?: { measurement_records: number; reviewed_measurements: number; verified_measurements: number; unverified_measurements: number; missing_information: string[] }; review_routing?: { specialist_review_required: boolean; risk_categories_detected: string[]; reason: string }; candidates?: Array<{ profile_id: string; title: string; section: string; source: string; source_line: number; matched_terms: string[]; retrieval_relevance: number; score_type: string }> } };
 type Props = { isOpen: boolean; onClose: () => void };
 
 export default function InspectLabPanel({ isOpen, onClose }: Props) {
@@ -164,6 +164,17 @@ export default function InspectLabPanel({ isOpen, onClose }: Props) {
           {Object.keys(quality).length > 0 && <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '10px', color: '#94a3b8', background: '#020617', padding: '10px', borderRadius: '8px' }}>{JSON.stringify(quality, null, 2)}</pre>}
           <button type="button" onClick={runAssessment} disabled={assessing} style={{ minHeight: '44px', borderRadius: '9px', border: '1px solid #8b5cf6', background: '#312e81', color: '#fff', fontWeight: 800 }}>{assessing ? 'Matching knowledge...' : 'Find matching fault profiles'}</button>
           {assessment?.assessment && <div style={{ display: 'grid', gap: '9px', border: '1px solid #475569', borderRadius: '10px', padding: '11px' }}>
+            {assessment.assessment.review_routing && <div style={{ padding: '9px', borderRadius: '8px', background: assessment.assessment.review_routing.specialist_review_required ? 'rgba(180,83,9,.18)' : 'rgba(51,65,85,.35)', border: '1px solid #475569' }}>
+              <div style={{ color: assessment.assessment.review_routing.specialist_review_required ? '#fbbf24' : '#cbd5e1', fontWeight: 900, fontSize: '11px' }}>{assessment.assessment.review_routing.specialist_review_required ? 'SPECIALIST REVIEW REQUIRED' : 'TECHNICIAN REVIEW'}</div>
+              <div style={{ color: '#cbd5e1', fontSize: '10px', marginTop: '4px' }}>{assessment.assessment.review_routing.reason}</div>
+            </div>}
+            {assessment.assessment.evidence_summary && <div style={{ color: '#cbd5e1', fontSize: '10px', lineHeight: 1.6 }}>
+              Evidence records: {assessment.assessment.evidence_summary.measurement_records} · Verified: {assessment.assessment.evidence_summary.verified_measurements} · Unverified: {assessment.assessment.evidence_summary.unverified_measurements}
+            </div>}
+            {(assessment.assessment.next_information_to_collect || []).length > 0 && <div style={{ color: '#cbd5e1', fontSize: '10px' }}>
+              <strong style={{ color: '#ddd6fe' }}>Information still needed</strong>
+              <ul style={{ margin: '5px 0 0', paddingLeft: '18px' }}>{assessment.assessment.next_information_to_collect?.map((item) => <li key={item}>{item}</li>)}</ul>
+            </div>}
             <div style={{ fontWeight: 900, color: '#ddd6fe', fontSize: '12px' }}>KNOWLEDGE-BASE MATCHES</div>
             <div style={{ color: '#cbd5e1', fontSize: '11px' }}>{assessment.assessment.message}</div>
             {(assessment.assessment.candidates || []).map((candidate) => <div key={candidate.profile_id + candidate.source} style={{ borderTop: '1px solid #334155', paddingTop: '8px' }}>
@@ -173,7 +184,8 @@ export default function InspectLabPanel({ isOpen, onClose }: Props) {
             </div>)}
             <div style={{ color: '#fbbf24', fontSize: '10px' }}>Matches are not confirmed faults or fault probabilities.</div>
           </div>}
-          <form onSubmit={submitMeasurement} style={{ display: 'grid', gap: '9px', borderTop: '1px solid #334155', paddingTop: '12px' }}>
+          <div style={{ fontSize: '10px', color: '#fbbf24', lineHeight: 1.5 }}>Only enter measurements already recorded by a qualified technician. INSPECT LAB does not provide instructions to perform electrical tests.</div>
+        <form onSubmit={submitMeasurement} style={{ display: 'grid', gap: '9px', borderTop: '1px solid #334155', paddingTop: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, fontSize: '13px', color: '#ddd6fe' }}><ClipboardList size={17} /> Technician measurement record</div>
             <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.5 }}>Add readings already obtained by a qualified technician, together with the relevant service-document reference.</div>
             <label style={{ display: 'grid', gap: '5px', fontSize: '11px' }}>Measurement name<input required value={measurementName} onChange={(e) => setMeasurementName(e.target.value)} placeholder="Name of recorded measurement" style={fieldStyle} /></label>
