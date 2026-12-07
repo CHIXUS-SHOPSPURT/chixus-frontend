@@ -161,6 +161,7 @@ export const API_ENDPOINTS = {
   HEALTH: () => `${getBackendBaseUrl()}/health`,
   STATUS: () => `${getBackendBaseUrl()}/api/status`,
   INSPECT_SCAN: () => `${getBackendBaseUrl()}/api/v1/inspect-scan`,
+  INSPECT_LAB_GALLERY_UPLOAD: () => `${getBackendBaseUrl()}/api/v1/inspect-lab/gallery-upload`,
   VERIFY_SAFETY: () => `${getBackendBaseUrl()}/inspect/verify-safety`,
   WS_TICKET: () => `${getBackendBaseUrl()}/api/ws/ticket`,
   INSPECTIONS_MEDIA_DELETE: (mediaId: string) =>
