@@ -17,6 +17,7 @@ type UploadResult = {
   };
 };
 
+type AssessmentResult = { assessment?: { message?: string; candidates?: Array<{ profile_id: string; title: string; section: string; source: string; source_line: number; matched_terms: string[]; retrieval_relevance: number; score_type: string }> } };
 type Props = { isOpen: boolean; onClose: () => void };
 
 export default function InspectLabPanel({ isOpen, onClose }: Props) {
@@ -30,6 +31,8 @@ export default function InspectLabPanel({ isOpen, onClose }: Props) {
   const [error, setError] = useState('');
   const [measurementMessage, setMeasurementMessage] = useState('');
   const [result, setResult] = useState<UploadResult | null>(null);
+  const [assessment, setAssessment] = useState<AssessmentResult | null>(null);
+  const [assessing, setAssessing] = useState(false);
   const [measurementName, setMeasurementName] = useState('');
   const [measurementValue, setMeasurementValue] = useState('');
   const [measurementUnit, setMeasurementUnit] = useState('');
@@ -82,6 +85,18 @@ export default function InspectLabPanel({ isOpen, onClose }: Props) {
     }
   };
 
+  const runAssessment = async () => {
+    const caseId = result?.case?.id;
+    if (!caseId) return;
+    setAssessing(true); setError(''); setAssessment(null);
+    try {
+      const response = await fetch(API_ENDPOINTS.INSPECT_LAB_ASSESS(caseId), { method: 'POST', headers: getAuthHeaders() });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Unable to assess this case.');
+      setAssessment(payload as AssessmentResult);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to assess this case.'); }
+    finally { setAssessing(false); }
+  };
   const submitMeasurement = async (event: React.FormEvent) => {
     event.preventDefault();
     const caseId = result?.case?.id;
@@ -147,6 +162,17 @@ export default function InspectLabPanel({ isOpen, onClose }: Props) {
           <div style={{ fontSize: '11px', color: '#cbd5e1' }}>Case ID: <strong>{result.case.id}</strong></div>
           <div style={{ fontSize: '12px', color: '#e2e8f0', lineHeight: 1.5 }}>Your picture and symptom description are saved to this case. Add technician evidence below when available.</div>
           {Object.keys(quality).length > 0 && <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '10px', color: '#94a3b8', background: '#020617', padding: '10px', borderRadius: '8px' }}>{JSON.stringify(quality, null, 2)}</pre>}
+          <button type="button" onClick={runAssessment} disabled={assessing} style={{ minHeight: '44px', borderRadius: '9px', border: '1px solid #8b5cf6', background: '#312e81', color: '#fff', fontWeight: 800 }}>{assessing ? 'Matching knowledge...' : 'Find matching fault profiles'}</button>
+          {assessment?.assessment && <div style={{ display: 'grid', gap: '9px', border: '1px solid #475569', borderRadius: '10px', padding: '11px' }}>
+            <div style={{ fontWeight: 900, color: '#ddd6fe', fontSize: '12px' }}>KNOWLEDGE-BASE MATCHES</div>
+            <div style={{ color: '#cbd5e1', fontSize: '11px' }}>{assessment.assessment.message}</div>
+            {(assessment.assessment.candidates || []).map((candidate) => <div key={candidate.profile_id + candidate.source} style={{ borderTop: '1px solid #334155', paddingTop: '8px' }}>
+              <div style={{ color: '#f8fafc', fontSize: '12px', fontWeight: 800 }}>{candidate.profile_id} · {candidate.title}</div>
+              <div style={{ color: '#94a3b8', fontSize: '10px' }}>{candidate.source} · line {candidate.source_line}</div>
+              <div style={{ color: '#c4b5fd', fontSize: '10px' }}>Text relevance: {(candidate.retrieval_relevance * 100).toFixed(1)}% · {candidate.matched_terms.join(', ')}</div>
+            </div>)}
+            <div style={{ color: '#fbbf24', fontSize: '10px' }}>Matches are not confirmed faults or fault probabilities.</div>
+          </div>}
           <form onSubmit={submitMeasurement} style={{ display: 'grid', gap: '9px', borderTop: '1px solid #334155', paddingTop: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, fontSize: '13px', color: '#ddd6fe' }}><ClipboardList size={17} /> Technician measurement record</div>
             <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.5 }}>Add readings already obtained by a qualified technician, together with the relevant service-document reference.</div>
