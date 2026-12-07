@@ -29,6 +29,7 @@ import {
 } from '../data/chixusPolicies';
 import { tr } from '../i18n/translations';
 import { API_ENDPOINTS, getAuthHeaders } from '../apiConfig';
+import chixusPackage from '../../package.json';
 
 export interface HelpCenterDrawerSplitViewProps {
   isOpen: boolean;
@@ -1276,7 +1277,7 @@ export const HelpCenterDrawerSplitView: React.FC<HelpCenterDrawerSplitViewProps>
               {/* App Version Footer */}
               <div style={{ marginTop: 'auto', paddingTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: darkModeTheme ? '1px solid #1c2230' : '1px solid #e2e8f0' }}>
                 <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8' }}>
-                  Platform Client: <b style={{ color: '#38bdf8' }}>v1.23.4</b>
+                  Platform Client: <b style={{ color: '#38bdf8' }}>v{chixusPackage.version}</b>
                 </span>
                 <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#10b981' }}>
                   Grid Network: Active
