@@ -164,6 +164,7 @@ export const API_ENDPOINTS = {
   INSPECT_LAB_GALLERY_UPLOAD: () => `${getBackendBaseUrl()}/api/v1/inspect-lab/gallery-upload`,
   INSPECT_LAB_CASE: (caseId: string) => `${getBackendBaseUrl()}/api/v1/inspect-lab/cases/${encodeURIComponent(caseId)}`,
   INSPECT_LAB_MEASUREMENTS: (caseId: string) => `${getBackendBaseUrl()}/api/v1/inspect-lab/cases/${encodeURIComponent(caseId)}/measurements`,
+  INSPECT_LAB_ASSESS: (caseId: string) => `${getBackendBaseUrl()}/api/v1/inspect-lab/cases/${encodeURIComponent(caseId)}/assess`,
   VERIFY_SAFETY: () => `${getBackendBaseUrl()}/inspect/verify-safety`,
   WS_TICKET: () => `${getBackendBaseUrl()}/api/ws/ticket`,
   INSPECTIONS_MEDIA_DELETE: (mediaId: string) =>
