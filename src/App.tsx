@@ -1895,11 +1895,11 @@ export function App() {
   });
   const [authPromptModal, setAuthPromptModal] = useState<{
     isOpen: boolean;
-    targetTab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings';
+    targetTab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more';
     action?: string;
   } | null>(null);
   const [pendingGuestRedirect, setPendingGuestRedirect] = useState<{
-    tab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings';
+    tab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more';
     action?: string;
   } | null>(null);
   const [isBootLoading, setIsBootLoading] = useState<boolean>(true);
@@ -2127,7 +2127,7 @@ export function App() {
     }
   ]);
   const requireAuthForAction = (
-    targetTab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' = activeTab,
+    targetTab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more' = activeTab,
     action?: string
   ): boolean => {
     if (!isGuestMode) return true;
