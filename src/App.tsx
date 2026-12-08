@@ -2155,11 +2155,11 @@ export function App() {
 
 
 
-  // Navigation Tabs: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings'
-  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings'>(() => {
+  // Navigation Tabs: desktop retains Search and Settings; mobile adds More.
+  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more'>(() => {
     try {
       const savedTab = localStorage.getItem('chixus_active_tab_v1');
-      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings') {
+      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings' || savedTab === 'more') {
         return savedTab;
       }
     } catch {}
@@ -2191,6 +2191,7 @@ export function App() {
       else if (activeTab === 'messages') routeTitle = 'CHIXUS — Secure Comms & Dispatch';
       else if (activeTab === 'search') routeTitle = 'CHIXUS — Global Component Search';
       else if (activeTab === 'settings') routeTitle = 'CHIXUS — Node Security & Settings';
+      else if (activeTab === 'more') routeTitle = 'CHIXUS — More';
     }
 
     trackPageView(routePath, routeTitle);
@@ -15510,23 +15511,15 @@ export function App() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  id="header-user-avatar-node"
-                  className="tactical-avatar-bezel relative w-11 h-11 cursor-pointer shrink-0"
-                  onClick={() => {
-                    sound.playClick();
-                    if (availableAppVersion) { void applyAvailableAppUpdate(); return; }
-                    if (!requireAuthForAction(activeTab, 'open_profile')) return;
-                    setIsDossierDrawerOpen(true);
-                  }}
-                  title={availableAppVersion ? `Update your current app to CHIXUS v${availableAppVersion}` : "Tap profile avatar to open Profile Drawer"}
+                  id="header-chixus-brand"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-cyan-400/70 bg-[#07101f] p-0.5 shadow-[0_0_18px_rgba(56,189,248,0.35)]"
+                  aria-label="CHIXUS"
                 >
                   <img
-                    src={avatarUrl}
-                    alt={userName}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    referrerPolicy="no-referrer"
+                    src={metallicLogo}
+                    alt="CHIXUS circular CX logo"
+                    className="h-full w-full rounded-full object-cover"
                   />
-                  {availableAppVersion && <span className="absolute -right-2 -top-2 z-20 whitespace-nowrap rounded-full border border-amber-300 bg-amber-500 px-1.5 py-1 text-[8px] font-black leading-none text-slate-950 shadow-lg animate-pulse">UPDATE</span>}
                 </div>
 
                 <div className="flex flex-col gap-0.5 min-w-0">
@@ -15673,94 +15666,8 @@ export function App() {
                   })()}
                 </button>
 
-                <button
-                  type="button"
-                  id="header-menu-drawer-btn"
-                  onClick={() => {
-                    sound.playClick();
-                    setIsNetworkAdminDrawerOpen(true);
-                  }}
-                  className={`flex h-9 w-9 items-center justify-center rounded-[11px] border cursor-pointer ${
-                    darkModeTheme
-                      ? 'border-slate-700/70 bg-[#0d131f] text-slate-200'
-                      : 'border-slate-300 bg-white text-slate-700'
-                  }`}
-                  title="Tap to open Network Administration Drawer"
-                >
-                  <Menu className="h-[18px] w-[18px]" />
-                </button>
               </div>
             </div>
-
-            {/* Horizontal Pill Navigation Bar */}
-            <div
-              className="tactical-pill-bar flex items-center rounded-full p-1"
-              style={{
-                background: darkModeTheme ? '#090d16' : '#e2e8f0',
-                border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.14)' : '1px solid #cbd5e1',
-                boxShadow: darkModeTheme ? 'inset 0 2px 5px rgba(0, 0, 0, 0.72)' : 'inset 0 1px 3px rgba(15, 23, 42, 0.08)'
-              }}
-            >
-              {[
-                { id: 'feed', label: 'FEED', icon: Globe },
-                { id: 'inspect', label: 'INSPECT', icon: Camera },
-                { id: 'metrics', label: 'METRICS', icon: LayoutGrid },
-                { id: 'messages', label: 'MESSAGES', icon: Mail },
-                { id: 'search', label: 'SEARCH', icon: Search }
-              ].map((tab, idx, arr) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                const isAdjacentToActive = idx > 0 && activeTab === arr[idx - 1].id;
-                return (
-                  <React.Fragment key={tab.id}>
-                    <button
-                      type="button"
-                      id={`nav-tab-${tab.id}`}
-                      onClick={() => {
-                        sound.playClick();
-                        setActiveTab(tab.id as typeof activeTab);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      style={{
-                        flex: 1,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px',
-                        background: isActive
-                          ? darkModeTheme
-                            ? 'linear-gradient(180deg, #f8fafc 0%, #dbe4f0 52%, #9fb1c7 100%)'
-                            : 'linear-gradient(180deg, #0284c7 0%, #1d4ed8 100%)'
-                          : 'transparent',
-                        color: isActive ? (darkModeTheme ? '#070a10' : '#ffffff') : (darkModeTheme ? '#94a3b8' : '#475569'),
-                        border: 'none',
-                        borderRadius: '9999px',
-                        padding: '7px 6px',
-                        fontSize: '10.5px',
-                        fontWeight: isActive ? 900 : 600,
-                        fontFamily: 'monospace',
-                        letterSpacing: '0.4px',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        boxShadow: isActive
-                          ? darkModeTheme
-                            ? '0 2px 10px rgba(56, 189, 248, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.95)'
-                            : '0 2px 10px rgba(37, 99, 235, 0.35)'
-                          : 'none',
-                        transition: 'all 0.16s ease'
-                      }}
-                    >
-                      {isActive && <Icon style={{ width: '13px', height: '13px', flexShrink: 0, color: darkModeTheme ? '#070a10' : '#ffffff' }} />}
-                      <span>{tr(tab.label, userPreferences.language)}</span>
-                    </button>
-                    {idx < arr.length - 1 && !isActive && !isAdjacentToActive && activeTab !== arr[idx + 1].id && (
-                      <div style={{ width: '1px', height: '14px', background: darkModeTheme ? 'rgba(148, 163, 184, 0.2)' : '#cbd5e1', flexShrink: 0 }} />
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </header>
 
           {/* DESKTOP TOP BAR (>= 1024px) */}
           <header
@@ -15864,7 +15771,69 @@ export function App() {
           </header>
 
           {/* Main Tab Content Display */}
-          <main className="flex-1 w-full max-w-4xl mx-auto px-3 py-3 lg:px-4 xl:px-6 lg:py-5 box-border">
+          <main className="flex-1 w-full max-w-4xl mx-auto px-3 py-3 pb-24 lg:px-4 xl:px-6 lg:py-5 lg:pb-5 box-border">
+            {activeTab === 'more' && (
+              <section
+                id="chixus-more-view"
+                className={`mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-3xl border p-5 sm:p-7 shadow-2xl ${
+                  darkModeTheme
+                    ? 'border-slate-800 bg-gradient-to-b from-[#101a2c] to-[#080e1a]'
+                    : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex items-center justify-between border-b border-slate-700/50 pb-4">
+                  <div>
+                    <h1 className={`text-2xl font-black tracking-wide ${darkModeTheme ? 'text-white' : 'text-slate-900'}`}>More</h1>
+                    <p className="mt-1 text-xs font-mono text-slate-400">Account tools and support</p>
+                  </div>
+                  <MoreHorizontal className="h-8 w-8 text-sky-400" />
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  <button type="button" id="more-account-profile-btn" onClick={() => {
+                    sound.playClick();
+                    if (!requireAuthForAction(activeTab, 'open_profile')) return;
+                    setIsDossierDrawerOpen(true);
+                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
+                    <User className="h-7 w-7 shrink-0 text-sky-400" />
+                    <span className="flex-1 text-base font-semibold">Account &amp; Profile</span>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
+                  </button>
+                  <button type="button" id="more-settings-btn" onClick={() => {
+                    sound.playClick();
+                    setIsSettingsDrawerOpen(true);
+                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
+                    <Settings className="h-7 w-7 shrink-0 text-sky-400" />
+                    <span className="flex-1 text-base font-semibold">Settings</span>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
+                  </button>
+                  <button type="button" id="more-help-center-btn" onClick={() => {
+                    sound.playClick();
+                    setIsHelpCenterDrawerOpen(true);
+                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
+                    <HelpCircle className="h-7 w-7 shrink-0 text-sky-400" />
+                    <span className="flex-1 text-base font-semibold">Help Center</span>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
+                  </button>
+                  <button type="button" id="more-inspect-lab-btn" onClick={() => {
+                    sound.playClick();
+                    setIsInspectLabOpen(true);
+                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
+                    <Cpu className="h-7 w-7 shrink-0 text-sky-400" />
+                    <span className="flex-1 text-base font-semibold">Inspect Lab</span>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
+                  </button>
+                  <button type="button" id="more-sign-out-btn" onClick={() => {
+                    sound.playClick();
+                    setShowLogoutConfirmModal(true);
+                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-red-500/35 bg-red-950/20 text-red-300 hover:border-red-400/70' : 'border-red-200 bg-red-50 text-red-700 hover:border-red-400'}`}>
+                    <LogOut className="h-7 w-7 shrink-0" />
+                    <span className="flex-1 text-base font-semibold">Sign Out</span>
+                    <ChevronRight className="h-5 w-5 opacity-70" />
+                  </button>
+                </div>
+              </section>
+            )}
+
             {/* ======================================================== */}
             {/* 1. NETWORK / FEED TAB                                    */}
             {/* ======================================================== */}
@@ -22627,237 +22596,6 @@ export function App() {
         )}
 
         {/* ======================================================== */}
-        {/* 2. NETWORK ADMINISTRATION DRAWER (Triggered by 3-Line)   */}
-        {/* ======================================================== */}
-        {isNetworkAdminDrawerOpen && (
-          <div
-            id="network-admin-drawer-backdrop"
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 9999,
-              backgroundColor: 'rgba(0, 0, 0, 0.78)',
-              backdropFilter: 'blur(6px)',
-              WebkitBackdropFilter: 'blur(6px)',
-              transition: 'opacity 0.3s ease',
-              animation: 'drawerBackdropFadeIn 0.3s ease forwards',
-              display: 'flex',
-              justifyContent: 'flex-end'
-            }}
-            onClick={() => setIsNetworkAdminDrawerOpen(false)}
-          >
-            <div
-              id="network-admin-drawer-pane"
-              style={{
-                width: '300px',
-                height: '100%',
-                background: darkModeTheme
-                  ? 'linear-gradient(180deg, #181d28 0%, #11151f 60%, #0a0d14 100%)'
-                  : 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)',
-                borderLeft: darkModeTheme ? '1px solid #334155' : '1px solid #cbd5e1',
-                padding: '20px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '16px',
-                boxSizing: 'border-box',
-                boxShadow: '-10px 0 40px rgba(0, 0, 0, 0.85)',
-                overflowY: 'auto',
-                transition: 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-                animation: 'slideInFromRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards'
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: 'rgba(148, 163, 184, 0.15)', border: '1px solid #94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Menu style={{ width: '15px', height: '15px', color: '#ffffff' }} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#ffffff', letterSpacing: '0.5px' }}>
-                      NETWORK ADMIN
-                    </div>
-                    <div style={{ fontSize: '9px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                      Sovereign Grid Node Controller
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsNetworkAdminDrawerOpen(false)}
-                  style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
-                >
-                  <X style={{ width: '18px', height: '18px' }} />
-                </button>
-              </div>
-
-              {/* Dedicated Administration & Support (Strictly ONLY Settings & Privacy and Help Center) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ fontSize: '11px', fontWeight: 'bold', fontFamily: 'monospace', color: '#94a3b8', letterSpacing: '0.5px' }}>
-                  ADMINISTRATION & SUPPORT
-                </div>
-
-                {/* ⚙️ Interactive Link: Settings & Privacy */}
-                <button
-                  type="button"
-                  id="admin-drawer-settings-btn"
-                  onClick={() => {
-                    sound.playClick();
-                    setIsNetworkAdminDrawerOpen(false);
-                    setIsSettingsDrawerOpen(true);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    background: darkModeTheme ? 'rgba(56, 189, 248, 0.12)' : '#e0f2fe',
-                    border: '1.5px solid #38bdf8',
-                    color: darkModeTheme ? '#ffffff' : '#0369a1',
-                    fontSize: '13px',
-                    fontFamily: 'monospace',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Settings style={{ width: '18px', height: '18px', color: '#38bdf8' }} />
-                    <span>Settings & Privacy</span>
-                  </div>
-                  <ChevronRight style={{ width: '16px', height: '16px', color: '#38bdf8' }} />
-                </button>
-
-                <button
-                  type="button"
-                  id="admin-drawer-inspect-lab-btn"
-                  onClick={() => {
-                    sound.playClick();
-                    setIsNetworkAdminDrawerOpen(false);
-                    setIsInspectLabOpen(true);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    background: darkModeTheme ? 'rgba(139, 92, 246, 0.14)' : '#f5f3ff',
-                    border: '1.5px solid #8b5cf6',
-                    color: darkModeTheme ? '#ffffff' : '#6d28d9',
-                    fontSize: '13px',
-                    fontFamily: 'monospace',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Cpu style={{ width: '18px', height: '18px', color: '#a78bfa' }} />
-                    <span>INSPECT LAB</span>
-                  </div>
-                  <ChevronRight style={{ width: '16px', height: '16px', color: '#a78bfa' }} />
-                </button>
-
-                {/* ❓ Interactive Link: Help Center */}
-                <button
-                  type="button"
-                  id="admin-drawer-help-center-btn"
-                  onClick={() => {
-                    sound.playClick();
-                    setIsNetworkAdminDrawerOpen(false);
-                    setIsHelpCenterDrawerOpen(true);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    background: darkModeTheme ? 'rgba(16, 185, 129, 0.12)' : '#ecfdf5',
-                    border: '1.5px solid #10b981',
-                    color: darkModeTheme ? '#ffffff' : '#047857',
-                    fontSize: '13px',
-                    fontFamily: 'monospace',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <HelpCircle style={{ width: '18px', height: '18px', color: '#10b981' }} />
-                    <span>Help Center</span>
-                  </div>
-                  <ChevronRight style={{ width: '16px', height: '16px', color: '#10b981' }} />
-                </button>
-              </div>
-
-              {/* Bottom Logout / Sign-in Action */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: 'auto' }}>
-                {isGuestMode ? (
-                  <button
-                    type="button"
-                    id="admin-drawer-guest-signin-btn"
-                    onClick={() => {
-                      sound.playClick();
-                      setPendingGuestRedirect({ tab: activeTab });
-                      setIsNetworkAdminDrawerOpen(false);
-                      setOnboardStage('login');
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      background: 'rgba(56, 189, 248, 0.14)',
-                      border: '1px solid rgba(56, 189, 248, 0.45)',
-                      color: '#7dd3fc',
-                      fontSize: '12px',
-                      fontFamily: 'monospace',
-                      fontWeight: 'bold',
-                      cursor: 'pointer',
-                      textAlign: 'left'
-                    }}
-                  >
-                    <LogOut style={{ width: '16px', height: '16px', color: '#38bdf8' }} />
-                    <span>{tr('Sign in', userPreferences.language)} / {tr('Exit Guest', userPreferences.language)}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    id="admin-drawer-logout-btn"
-                    onClick={() => {
-                      sound.playClick();
-                      setShowLogoutConfirmModal(true);
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid rgba(239, 68, 68, 0.35)',
-                      color: '#fca5a5',
-                      fontSize: '12px',
-                      fontFamily: 'monospace',
-                      fontWeight: 'bold',
-                      cursor: 'pointer',
-                      textAlign: 'left'
-                    }}
-                  >
-                    <LogOut style={{ width: '16px', height: '16px', color: '#f87171' }} />
-                    <span>{tr('Lock Node / Log Out', userPreferences.language)}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ======================================================== */}
         {/* 3. NOTIFICATIONS MODAL                                    */}
         {/* ======================================================== */}
         {isNotificationsModalOpen && (
@@ -28600,6 +28338,53 @@ export function App() {
         {/* ======================================================== */}
         {/* RESPONSIVE SETTINGS & HELP CENTER NAVIGATION DRAWER / SPLIT */}
         {/* ======================================================== */}
+        {/* Mobile bottom navigation — desktop sidebar and top bar remain unchanged. */}
+        <nav
+          id="chixus-mobile-bottom-nav"
+          aria-label="Primary navigation"
+          className={`fixed inset-x-0 bottom-0 z-[950] lg:hidden border-t backdrop-blur-xl ${
+            darkModeTheme
+              ? 'border-slate-800 bg-[#070d19]/95'
+              : 'border-slate-200 bg-white/95'
+          }`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        >
+          <div className="mx-auto grid max-w-3xl grid-cols-5 px-1 pt-2 pb-1">
+            {[
+              { id: 'feed', label: 'Feed', icon: Home },
+              { id: 'inspect', label: 'Inspect', icon: Camera },
+              { id: 'metrics', label: 'Metrics', icon: Activity },
+              { id: 'messages', label: 'Messages', icon: MessageSquare },
+              { id: 'more', label: 'More', icon: MoreHorizontal }
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  id={`mobile-bottom-nav-${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveTab(item.id as typeof activeTab);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className={`relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors ${
+                    isActive
+                      ? 'text-sky-300'
+                      : darkModeTheme ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  <Icon className={`h-6 w-6 ${isActive ? 'drop-shadow-[0_0_8px_rgba(56,189,248,0.65)]' : ''}`} />
+                  <span className={`text-[10px] font-semibold leading-tight ${isActive ? 'text-sky-300' : ''}`}>{item.label}</span>
+                  {isActive && <span className="absolute bottom-0 h-0.5 w-3/4 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
         <SettingsDrawerSplitView
           isOpen={isSettingsDrawerOpen}
           onClose={() => setIsSettingsDrawerOpen(false)}
