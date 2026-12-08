@@ -5099,6 +5099,7 @@ export function App() {
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title?: string; subtitle?: string } | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveStreamRef = useRef<MediaStream | null>(null);
+  const inspectGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   // ==================================================
   // FASTAPI LIVE BACKEND & WEBSOCKET STREAM CONTRACT
@@ -10255,6 +10256,41 @@ export function App() {
   // STATIC SNAPSHOT VERIFICATION & REPAIR PROCEDURE UNLOCK
   // (POST http://localhost:8000/api/v1/inspect-scan via FormData)
   // -------------------------------------------------------------
+  const handleGalleryImageSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      triggerToast('Choose a JPG, PNG, or WebP image.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      triggerToast('Choose an image smaller than 10 MB.');
+      return;
+    }
+    try {
+      const imageDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image could not be read.'));
+        reader.onerror = () => reject(new Error('Image could not be read.'));
+        reader.readAsDataURL(file);
+      });
+      stopWebSocketStream();
+      stopLiveInspectorCamera();
+      setSelectedCircuitImage(imageDataUrl);
+      setScanResult(null);
+      setCoreDiagnostic(null);
+      setInspectScanMessage(`Analysing ${file.name} with CHIXUS Inspect and Gemini...`);
+      setRepairUnlocked(false);
+      await handleRunFastApiInspectScan(imageDataUrl, 'gallery');
+    } catch {
+      setInspectScanMessage('The selected image could not be opened. Please choose another image.');
+      triggerToast('Unable to read the selected image.');
+    }
+  };
+
   const handleCaptureAndInspect = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
     if (!liveVideoRef.current || !isLiveCameraActive) {
@@ -10287,7 +10323,7 @@ export function App() {
   };
 
 
-  const handleRunFastApiInspectScan = async (overrideBase64?: string) => {
+  const handleRunFastApiInspectScan = async (overrideBase64?: string, captureSource: 'rear_camera' | 'gallery' = 'rear_camera') => {
     if (isLiveCameraActive && !overrideBase64) {
       await handleCaptureAndInspect();
       return;
@@ -10326,11 +10362,12 @@ export function App() {
       try {
         const blobRes = await fetch(frameToScan);
         const frameBlob = await blobRes.blob();
-        formData.append('file', frameBlob, 'optical_spatial_scan.jpg');
+        const extension = frameBlob.type === 'image/png' ? 'png' : frameBlob.type === 'image/webp' ? 'webp' : 'jpg';
+        formData.append('file', frameBlob, `inspect-image.${extension}`);
       } catch {}
       formData.append('symptom_text', (symptomNotesInput || 'Optical circuit board inspection').trim());
-      formData.append('is_live_capture', 'true');
-      formData.append('capture_source', 'rear_camera');
+      formData.append('is_live_capture', captureSource === 'rear_camera' ? 'true' : 'false');
+      formData.append('capture_source', captureSource);
       formData.append('idempotency_key', `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       if (linkedBoard?.boardId) {
         formData.append('board_id', linkedBoard.boardId);
@@ -17654,6 +17691,13 @@ export function App() {
 
                 {/* Primary Live Camera & Action Controls */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <input
+                    ref={inspectGalleryInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    hidden
+                    onChange={handleGalleryImageSelected}
+                  />
                   {/* Primary Action Buttons Bar */}
                   {cameraInspectMode === 'snapshot' ? (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
@@ -17701,6 +17745,17 @@ export function App() {
                           <span>{tr('Stop Rear Camera', userPreferences.language)}</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => inspectGalleryInputRef.current?.click()}
+                        disabled={isScanning}
+                        className="tactical-brushed-silver-btn"
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 12px', borderRadius: '8px', fontSize: '11px', fontFamily: 'monospace', fontWeight: 800, cursor: isScanning ? 'wait' : 'pointer' }}
+                      >
+                        <Upload style={{ width: '14px', height: '14px' }} />
+                        <span>Upload Photo</span>
+                      </button>
 
                       {!isWsStreaming ? (
                         <button
