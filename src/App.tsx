@@ -15668,6 +15668,7 @@ export function App() {
 
               </div>
             </div>
+          </header>
 
           {/* DESKTOP TOP BAR (>= 1024px) */}
           <header
@@ -15824,7 +15825,12 @@ export function App() {
                   </button>
                   <button type="button" id="more-sign-out-btn" onClick={() => {
                     sound.playClick();
-                    setShowLogoutConfirmModal(true);
+                    if (isGuestMode) {
+                      setPendingGuestRedirect({ tab: activeTab });
+                      setOnboardStage('login');
+                    } else {
+                      setShowLogoutConfirmModal(true);
+                    }
                   }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-red-500/35 bg-red-950/20 text-red-300 hover:border-red-400/70' : 'border-red-200 bg-red-50 text-red-700 hover:border-red-400'}`}>
                     <LogOut className="h-7 w-7 shrink-0" />
                     <span className="flex-1 text-base font-semibold">Sign Out</span>
