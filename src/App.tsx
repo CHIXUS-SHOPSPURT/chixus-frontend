@@ -2155,16 +2155,17 @@ export function App() {
 
 
 
-  // Navigation Tabs: desktop retains Search and Settings; mobile adds More.
-  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more'>(() => {
+  // Existing tab state is unchanged; More is a separate mobile destination.
+  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings'>(() => {
     try {
       const savedTab = localStorage.getItem('chixus_active_tab_v1');
-      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings' || savedTab === 'more') {
+      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings') {
         return savedTab;
       }
     } catch {}
     return 'feed';
   });
+  const [isMoreViewOpen, setIsMoreViewOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -2177,7 +2178,10 @@ export function App() {
     let routePath = '/feed';
     let routeTitle = 'CHIXUS — Visual Fault Inspector';
 
-    if (onboardStage !== 'main_app') {
+    if (isMoreViewOpen) {
+      routePath = '/more';
+      routeTitle = 'CHIXUS — More';
+    } else if (onboardStage !== 'main_app') {
       routePath = `/${onboardStage}`;
       if (onboardStage === 'splash') routeTitle = 'CHIXUS — AI-Powered Technical Inspection';
       else if (onboardStage === 'login') routeTitle = 'CHIXUS — Node Authentication';
@@ -2191,11 +2195,10 @@ export function App() {
       else if (activeTab === 'messages') routeTitle = 'CHIXUS — Secure Comms & Dispatch';
       else if (activeTab === 'search') routeTitle = 'CHIXUS — Global Component Search';
       else if (activeTab === 'settings') routeTitle = 'CHIXUS — Node Security & Settings';
-      else if (activeTab === 'more') routeTitle = 'CHIXUS — More';
     }
 
     trackPageView(routePath, routeTitle);
-  }, [onboardStage, activeTab]);
+  }, [onboardStage, activeTab, isMoreViewOpen]);
 
   // Dark/Light Theme (Black/Dark Mode Default: true = Dark Mode, permanent until user changes it)
   const [darkModeTheme, setDarkModeTheme] = useState<boolean>(() => {
@@ -15399,7 +15402,7 @@ export function App() {
                 { id: 'search', label: 'Search', icon: Search }
               ].map((item) => {
                 const Icon = item.icon;
-                const isActive = activeTab === item.id;
+                const isActive = item.id === 'more' ? isMoreViewOpen : activeTab === item.id;
                 return (
                   <button
                     key={item.id}
@@ -15773,7 +15776,7 @@ export function App() {
 
           {/* Main Tab Content Display */}
           <main className="flex-1 w-full max-w-4xl mx-auto px-3 py-3 pb-24 lg:px-4 xl:px-6 lg:py-5 lg:pb-5 box-border">
-            {activeTab === 'more' && (
+            {isMoreViewOpen && (
               <section
                 id="chixus-more-view"
                 className={`mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-3xl border p-5 sm:p-7 shadow-2xl ${
@@ -28373,8 +28376,13 @@ export function App() {
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
                     sound.playClick();
-                    setActiveTab(item.id as typeof activeTab);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    if (item.id === 'more') {
+                      setIsMoreViewOpen(true);
+                    } else {
+                      setIsMoreViewOpen(false);
+                      setActiveTab(item.id);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
                   }}
                   className={`relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors ${
                     isActive
