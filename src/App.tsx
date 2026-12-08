@@ -28367,7 +28367,7 @@ export function App() {
               { id: 'more', label: 'More', icon: MoreHorizontal }
             ].map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = item.id === 'more' ? isMoreViewOpen : activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -28380,7 +28380,7 @@ export function App() {
                       setIsMoreViewOpen(true);
                     } else {
                       setIsMoreViewOpen(false);
-                      setActiveTab(item.id);
+                      setActiveTab(item.id as 'feed' | 'inspect' | 'metrics' | 'messages');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
