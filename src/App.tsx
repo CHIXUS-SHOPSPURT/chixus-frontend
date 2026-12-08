@@ -10256,41 +10256,6 @@ export function App() {
   // STATIC SNAPSHOT VERIFICATION & REPAIR PROCEDURE UNLOCK
   // (POST http://localhost:8000/api/v1/inspect-scan via FormData)
   // -------------------------------------------------------------
-  const handleGalleryImageSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
-      triggerToast('Choose a JPG, PNG, or WebP image.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      triggerToast('Choose an image smaller than 10 MB.');
-      return;
-    }
-    try {
-      const imageDataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image could not be read.'));
-        reader.onerror = () => reject(new Error('Image could not be read.'));
-        reader.readAsDataURL(file);
-      });
-      stopWebSocketStream();
-      stopLiveInspectorCamera();
-      setSelectedCircuitImage(imageDataUrl);
-      setScanResult(null);
-      setCoreDiagnostic(null);
-      setInspectScanMessage(`Analysing ${file.name} with CHIXUS Inspect and Gemini...`);
-      setRepairUnlocked(false);
-      await handleRunFastApiInspectScan(imageDataUrl, 'gallery');
-    } catch {
-      setInspectScanMessage('The selected image could not be opened. Please choose another image.');
-      triggerToast('Unable to read the selected image.');
-    }
-  };
-
   const handleCaptureAndInspect = async () => {
     if (!requireAuthForAction('inspect', 'inspect_scan')) return;
     if (!liveVideoRef.current || !isLiveCameraActive) {
@@ -10442,6 +10407,41 @@ export function App() {
       setIsScanning(false);
       setInspectScanMessage('CHIXUS could not reach the live inspection service. No diagnosis was made. Check your connection and try the scan again.');
       triggerToast('⚠️ Unable to connect to inspection endpoint');
+    }
+  };
+
+  const handleGalleryImageSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      triggerToast('Choose a JPG, PNG, or WebP image.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      triggerToast('Choose an image smaller than 10 MB.');
+      return;
+    }
+    try {
+      const imageDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image could not be read.'));
+        reader.onerror = () => reject(new Error('Image could not be read.'));
+        reader.readAsDataURL(file);
+      });
+      stopWebSocketStream();
+      stopLiveInspectorCamera();
+      setSelectedCircuitImage(imageDataUrl);
+      setScanResult(null);
+      setCoreDiagnostic(null);
+      setInspectScanMessage(`Analysing ${file.name} with CHIXUS Inspect and Gemini...`);
+      setRepairUnlocked(false);
+      await handleRunFastApiInspectScan(imageDataUrl, 'gallery');
+    } catch {
+      setInspectScanMessage('The selected image could not be opened. Please choose another image.');
+      triggerToast('Unable to read the selected image.');
     }
   };
 
