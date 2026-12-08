@@ -2156,10 +2156,10 @@ export function App() {
 
 
   // Existing tab state is unchanged; More is a separate mobile destination.
-  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more'>(() => {
     try {
       const savedTab = localStorage.getItem('chixus_active_tab_v1');
-      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings') {
+      if (savedTab === 'feed' || savedTab === 'inspect' || savedTab === 'metrics' || savedTab === 'messages' || savedTab === 'search' || savedTab === 'settings' || savedTab === 'more') {
         return savedTab;
       }
     } catch {}
