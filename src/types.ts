@@ -53,6 +53,7 @@ export interface CoreDiagnosticResponse {
   simple_explanation?: string;
   technical_findings?: string;
   recommended_next_steps?: string[];
+  technician_repair_guidance?: string | null;
   safety_warning?: string;
   status: "SUCCESS" | "NO_FAULT_DETECTED" | "REROUTE_TO_SPECIALIST";
   reroute_reason: "LOW_VISION_CONFIDENCE" | "LOW_DIAGNOSTIC_CONFIDENCE" | null;
@@ -70,6 +71,7 @@ export interface CoreDiagnosticResponse {
     knowledge_base_reference: string | null;
     reasoning_confidence_score: number;
     repair_steps: string[];
+    technician_repair_guidance?: string | null;
   } | null;
 
   database_routing_filter: {
