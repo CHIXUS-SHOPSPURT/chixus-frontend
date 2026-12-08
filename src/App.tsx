@@ -18104,7 +18104,7 @@ export function App() {
                           Diagnostic Anomaly Explanation
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#cbd5e1' : '#334155', lineHeight: 1.5 }}>
-                          {coreDiagnostic?.technical_findings || coreDiagnostic?.simple_explanation || 'No additional diagnostic explanation was returned by the backend.'}
+                          {coreDiagnostic?.simple_explanation || coreDiagnostic?.technical_findings || 'Inspect could not provide an explanation for this result.'}
                         </div>
                       </div>
 
@@ -18114,16 +18114,32 @@ export function App() {
                           Safe Next Action
                         </div>
                         <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#a7f3d0' : '#065f46', lineHeight: 1.5 }}>
-                          Do not attempt a hands-on repair based on this camera result. Stop using the equipment if a fault is suspected and have a qualified technician inspect it.
+                          {coreDiagnostic?.recommended_next_steps?.length
+                            ? coreDiagnostic.recommended_next_steps.map((step, index) => <div key={index} style={{ marginBottom: index === (coreDiagnostic.recommended_next_steps?.length || 0) - 1 ? 0 : '5px' }}>{step}</div>)
+                            : 'Keep the equipment switched off if a fault is suspected. Do not try to repair it yourself. Ask a qualified technician to check it.'}
                         </div>
                       </div>
+
+                      {coreDiagnostic?.fault_detected && (
+                        <div style={{ padding: '10px 12px', borderRadius: '8px', background: darkModeTheme ? '#101827' : '#eff6ff', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                          <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#60a5fa', textTransform: 'uppercase', marginBottom: '4px' }}>
+                            Repair Method — Qualified Technician
+                          </div>
+                          <div style={{ fontSize: '11px', fontFamily: 'monospace', color: darkModeTheme ? '#dbeafe' : '#1e3a8a', lineHeight: 1.5 }}>
+                            {coreDiagnostic.technician_repair_guidance || 'No matching repair method was found in the CHIXUS repair manual. A qualified technician should assess the equipment and select the correct procedure.'}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Safety & Confidence Meters */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
                         <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VISION MODEL CONFIDENCE</div>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>HOW SURE THE CAMERA IS</div>
                           <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
                             {typeof coreDiagnostic?.vision_analysis?.vision_confidence_score === 'number' ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : 'Not reported'}
+                          </div>
+                          <div style={{ fontSize: '9px', color: darkModeTheme ? '#94a3b8' : '#64748b', marginTop: '3px' }}>
+                            How sure Inspect is about what it sees. Not a repair-success score.
                           </div>
                         </div>
 
