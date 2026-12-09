@@ -1479,7 +1479,7 @@ function hasValidStoredAuthToken(): boolean {
   // The production FastAPI backend accepts only signed chx3 sessions.
   // Older opaque tokens were previously treated as valid forever, which kept
   // users inside the app after the backend had expired/rejected their session.
-  const match = token.match(/^chx3_(.+)_([a-f0-9]{12})_(\\d{10})_([a-f0-9]{24})$/i);
+  const match = token.match(/^chx3_(.+)_([a-f0-9]{12})_([0-9]{10})_([a-f0-9]{24})$/i);
   if (!match) {
     if (token) clearAuthToken();
     return false;
@@ -1535,7 +1535,15 @@ export function App() {
         localStorage.setItem('chixus_onboard_stage_v1', 'registration');
         return 'registration';
       }
-      if (isExplicitlyLoggedOut || savedStage === 'login') {
+      // Returning users who completed onboarding should never be sent through
+      // the welcome/registration flow again just because their session expired
+      // or was cleared. They only need to sign in again.
+      const previouslyCompletedOnboarding =
+        localStorage.getItem('chixus_onboarding_completed_v1') === 'true' ||
+        savedStage === 'main_app' ||
+        Boolean(savedProfile && savedSecretId);
+
+      if (isExplicitlyLoggedOut || savedStage === 'login' || previouslyCompletedOnboarding) {
         localStorage.setItem('chixus_onboard_stage_v1', 'login');
         return 'login';
       }
