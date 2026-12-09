@@ -10296,9 +10296,11 @@ export function App() {
       stopLiveCameraStream();
     }
     sound.playClick();
+    // A one-shot scan must not compete with a live frame stream for mobile data.
+    stopWebSocketStream();
     setScanResult(null);
     setCoreDiagnostic(null);
-    setInspectScanMessage('Inspection is running. Waiting for the live inspection service to return its findings.');
+    setInspectScanMessage('Preparing image and running inspection.');
     setRepairUnlocked(false);
     setIsScanning(true);
     setScanProgress(20);
@@ -10322,12 +10324,40 @@ export function App() {
 
     try {
       const formData = new FormData();
-      try {
-        const blobRes = await fetch(frameToScan);
-        const frameBlob = await blobRes.blob();
-        const extension = frameBlob.type === 'image/png' ? 'png' : frameBlob.type === 'image/webp' ? 'webp' : 'jpg';
-        formData.append('file', frameBlob, `inspect-image.${extension}`);
-      } catch {}
+      const sourceResponse = await fetch(frameToScan);
+      const sourceBlob = await sourceResponse.blob();
+      let uploadBlob = sourceBlob;
+      let uploadType = sourceBlob.type || 'image/jpeg';
+
+      // Keep the original preview locally, but send a lighter scan copy to the cloud.
+      // 1920px preserves useful PCB detail while reducing mobile-data use.
+      if (sourceBlob.size > 700 * 1024 && /^image\//i.test(uploadType)) {
+        try {
+          const bitmap = await createImageBitmap(sourceBlob);
+          const maxDimension = 1920;
+          const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          const context = canvas.getContext('2d');
+          if (context) {
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const compressed = await new Promise<Blob | null>((resolve) =>
+              canvas.toBlob(resolve, 'image/jpeg', 0.84)
+            );
+            if (compressed && compressed.size < sourceBlob.size) {
+              uploadBlob = compressed;
+              uploadType = 'image/jpeg';
+            }
+          }
+          bitmap.close();
+        } catch {
+          // If this device cannot re-encode the image, preserve the original scan.
+        }
+      }
+
+      const extension = uploadType === 'image/png' ? 'png' : uploadType === 'image/webp' ? 'webp' : 'jpg';
+      formData.append('file', uploadBlob, `inspect-image.${extension}`);
       formData.append('symptom_text', (symptomNotesInput || 'Optical circuit board inspection').trim());
       formData.append('is_live_capture', captureSource === 'rear_camera' ? 'true' : 'false');
       formData.append('capture_source', captureSource);
