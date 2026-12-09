@@ -58,8 +58,8 @@ export interface ConnectivitySnapshot {
 }
 
 export const DEFAULT_CONNECTIVITY_CONFIG: ConnectivityMonitorConfig = {
-  checkIntervalMs: 30000,
-  requestTimeoutMs: 15000,
+  checkIntervalMs: 60000,
+  requestTimeoutMs: 8000,
   stableLatencyThresholdMs: 900,
   poorLatencyThresholdMs: 3000,
   jitterThresholdMs: 650,
@@ -69,10 +69,10 @@ export const DEFAULT_CONNECTIVITY_CONFIG: ConnectivityMonitorConfig = {
   consecutiveGoodForStable: 2,
   historyWindowSize: 5,
   minCheckGapMs: 2500,
-  enableRecoverySoftRefresh: true,
+  enableRecoverySoftRefresh: false,
   softRefreshDelayMs: 1500,
   softRefreshCooldownMs: 6000,
-  maxConsecutiveSoftRefreshes: 3,
+  maxConsecutiveSoftRefreshes: 0,
   healthUrlResolver: () => API_ENDPOINTS.HEALTH(),
   internetProbeUrlResolver: () => `https://www.gstatic.com/generate_204?_t=${Date.now()}`
 };
@@ -419,7 +419,7 @@ export class NetworkConnectivityMonitor {
         nextStatus = 'stable';
       }
     } else if (this.consecutiveSevereSamples >= this.config.consecutiveSevereForPoor) {
-      nextStatus = 'poor';
+      nextStatus = 'unstable';
     } else if (
       this.consecutiveElevatedSamples >= this.config.consecutiveDelaysForUnstable ||
       (isElevatedLatency && elevatedInWindow >= this.config.consecutiveDelaysForUnstable)
@@ -495,7 +495,9 @@ export class NetworkConnectivityMonitor {
     let nextStatus: ConnectivityStatus = prevStatus;
 
     if (nextFailures >= this.config.consecutiveFailuresForPoor) {
-      nextStatus = 'poor';
+      // Backend probe failures do not prove the phone has lost internet access.
+      // Reserve red/"poor" for the browser offline event or an explicit no-network radio state.
+      nextStatus = 'unstable';
     } else if (prevStatus === 'unknown') {
       // Do not display green when initial health check fails
       nextStatus = 'unstable';
