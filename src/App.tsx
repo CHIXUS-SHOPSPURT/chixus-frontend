@@ -10115,6 +10115,8 @@ export function App() {
     if (!liveVideoRef.current || !wsClientRef.current || wsClientRef.current.readyState !== WebSocket.OPEN) {
       return;
     }
+    // Never queue frames faster than the mobile connection can upload them.
+    if (wsClientRef.current.bufferedAmount > 256 * 1024) return;
     const video = liveVideoRef.current;
     if (!video.videoWidth || !video.videoHeight) return;
 
@@ -10129,7 +10131,7 @@ export function App() {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const frameBase64 = canvas.toDataURL('image/jpeg', 0.72);
+        const frameBase64 = canvas.toDataURL('image/jpeg', 0.60);
         const payload = {
           frame_base64: frameBase64,
           symptom_notes: (symptomNotesInput || '').trim() || 'Live inspection stream',
@@ -10189,9 +10191,9 @@ export function App() {
             startLiveCameraStream();
           }
 
-          // 15–20 FPS requestAnimationFrame canvas loop (~18 FPS = ~55ms)
+          // Low-bandwidth live preview: at most 2 frames per second.
           let lastFrameTime = 0;
-          const targetInterval = 1000 / 18;
+          const targetInterval = 1000 / 2;
           const frameLoop = (timestamp: number) => {
             if (!wsClientRef.current || wsClientRef.current.readyState !== WebSocket.OPEN) {
               return;
