@@ -290,68 +290,20 @@ export class NetworkConnectivityMonitor {
       controller.abort();
     }, this.config.requestTimeoutMs);
 
-    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const hasExplicitBackend = Boolean(getBackendBaseUrl());
-
     try {
-      const healthUrl = this.config.healthUrlResolver();
-      const sep = healthUrl.includes('?') ? '&' : '?';
-      const cacheBustedHealthUrl = `${healthUrl}${sep}_t=${Date.now()}`;
-      const response = await fetch(cacheBustedHealthUrl, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json'
-        },
-        signal: controller.signal
-      });
-
-      const contentType = response.headers?.get?.('content-type') || '';
-      const isHtmlRewrite = contentType.toLowerCase().includes('text/html');
-
-      if (response.ok && !isHtmlRewrite) {
-        this.clearTimeoutTimer();
-        this.activeAbortController = null;
-        const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const rawLatencyMs = Math.max(1, Math.round(endMs - startMs));
-        const effectiveLatencyMs = this.getRadioPenaltyLatency(rawLatencyMs);
-        this.recordSuccess(effectiveLatencyMs, Date.now(), isSoftRefresh);
-        return this.getSnapshot();
-      }
-
-      // If /health returned static SPA HTML or failed when no explicit backend URL is set,
-      // measure real Wi-Fi / Mobile Data internet reachability via generate_204 probe.
-      if (isHtmlRewrite || !hasExplicitBackend) {
-        const probeLatency = await this.runInternetReachabilityProbe(controller.signal);
-        this.clearTimeoutTimer();
-        this.activeAbortController = null;
-        if (probeLatency !== null) {
-          const effectiveLatencyMs = this.getRadioPenaltyLatency(probeLatency);
-          this.recordSuccess(effectiveLatencyMs, Date.now(), isSoftRefresh);
-          return this.getSnapshot();
-        }
-      }
-
+      // Measure the phone's internet path, not the CHIXUS backend's response time.
+      // A sleeping or busy backend must not make a healthy mobile connection look poor.
+      const probeLatency = await this.runInternetReachabilityProbe(controller.signal);
       this.clearTimeoutTimer();
       this.activeAbortController = null;
-      this.recordFailure(Date.now(), isSoftRefresh);
+      if (probeLatency !== null) {
+        const effectiveLatencyMs = this.getRadioPenaltyLatency(probeLatency);
+        this.recordSuccess(effectiveLatencyMs, Date.now(), isSoftRefresh);
+      } else {
+        this.recordFailure(Date.now(), isSoftRefresh);
+      }
       return this.getSnapshot();
     } catch {
-      if (!timedOut && !controller.signal.aborted && !hasExplicitBackend) {
-        try {
-          const probeLatency = await this.runInternetReachabilityProbe(controller.signal);
-          this.clearTimeoutTimer();
-          this.activeAbortController = null;
-          if (probeLatency !== null) {
-            const effectiveLatencyMs = this.getRadioPenaltyLatency(probeLatency);
-            this.recordSuccess(effectiveLatencyMs, Date.now(), isSoftRefresh);
-            return this.getSnapshot();
-          }
-        } catch {
-          // Fall through to failure recording
-        }
-      }
-
       this.clearTimeoutTimer();
       const abortedByStop = controller.signal.aborted && !timedOut;
       this.activeAbortController = null;
@@ -419,7 +371,7 @@ export class NetworkConnectivityMonitor {
         nextStatus = 'stable';
       }
     } else if (this.consecutiveSevereSamples >= this.config.consecutiveSevereForPoor) {
-      nextStatus = 'unstable';
+      nextStatus = 'poor';
     } else if (
       this.consecutiveElevatedSamples >= this.config.consecutiveDelaysForUnstable ||
       (isElevatedLatency && elevatedInWindow >= this.config.consecutiveDelaysForUnstable)
@@ -495,9 +447,8 @@ export class NetworkConnectivityMonitor {
     let nextStatus: ConnectivityStatus = prevStatus;
 
     if (nextFailures >= this.config.consecutiveFailuresForPoor) {
-      // Backend probe failures do not prove the phone has lost internet access.
-      // Reserve red/"poor" for the browser offline event or an explicit no-network radio state.
-      nextStatus = 'unstable';
+      // Three failed external reachability probes indicate genuinely unavailable internet.
+      nextStatus = 'poor';
     } else if (prevStatus === 'unknown') {
       // Do not display green when initial health check fails
       nextStatus = 'unstable';
