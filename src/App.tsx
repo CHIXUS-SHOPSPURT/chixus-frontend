@@ -1475,24 +1475,22 @@ function purgeFakeTestAccountIfPresent(): void {
 function hasValidStoredAuthToken(): boolean {
   purgeFakeTestAccountIfPresent();
   const token = getAuthToken().trim();
-  if (!token || token.startsWith('chixus-test-session-')) {
+
+  // The production FastAPI backend accepts only signed chx3 sessions.
+  // Older opaque tokens were previously treated as valid forever, which kept
+  // users inside the app after the backend had expired/rejected their session.
+  const match = token.match(/^chx3_(.+)_([a-f0-9]{12})_(\\d{10})_([a-f0-9]{24})$/i);
+  if (!match) {
     if (token) clearAuthToken();
     return false;
   }
-  const parts = token.split('.');
-  if (parts.length === 3) {
-    try {
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      const payload = JSON.parse(atob(padded));
-      if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) {
-        clearAuthToken();
-        return false;
-      }
-    } catch {
-      // Non-JSON or opaque token formats still remain valid until backend rejects with 401
-    }
+
+  const expiresAtMs = Number(match[3]) * 1000;
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+    clearAuthToken();
+    return false;
   }
+
   return true;
 }
 
