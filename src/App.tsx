@@ -12774,6 +12774,8 @@ export function App() {
             localStorage.setItem('chixus_guest_mode_v1', 'true');
             localStorage.setItem('chixus_onboard_stage_v1', 'main_app');
           } catch {}
+          // Guest exploration must never inherit a previous operator's cached photo.
+          setAvatarUrl(defaultBlankOperatorAvatar);
           setToastFeedback(null);
           closePeerProfile();
           setIsProfileModalOpen(false);
@@ -15458,6 +15460,7 @@ export function App() {
               >
                 <img
                   src={avatarUrl}
+                  onError={() => setAvatarUrl(defaultBlankOperatorAvatar)}
                   alt={userName}
                   className="h-full w-full rounded-full object-cover transition-transform duration-300 group-hover:scale-105"
                   referrerPolicy="no-referrer"
@@ -15974,6 +15977,7 @@ export function App() {
                     >
                       <img
                         src={avatarUrl}
+                        onError={() => setAvatarUrl(defaultBlankOperatorAvatar)}
                         alt={userName}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         referrerPolicy="no-referrer"
@@ -22023,6 +22027,7 @@ export function App() {
                       >
                         <img
                           src={avatarUrl}
+                          onError={() => setAvatarUrl(defaultBlankOperatorAvatar)}
                           alt={userName}
                           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         />
