@@ -16669,11 +16669,12 @@ export function App() {
                     </div>
                   ) : (
                     post.postMedia && (
-                      <div
-                        style={{ borderRadius: '10px', overflow: 'hidden', maxHeight: '260px', cursor: 'zoom-in', border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.14)' : '1px solid #cbd5e1' }}
-                        onClick={() => setLightboxImage({ url: post.postMedia!, title: `Post by ${displayPostAuthor}` })}
-                      >
-                        <img src={post.postMedia} alt="Media" style={{ width: '100%', maxHeight: '260px', objectFit: 'cover', display: 'block' }} />
+                      <div style={{ borderRadius: '10px', overflow: 'hidden', border: darkModeTheme ? '1px solid rgba(203, 213, 225, 0.14)' : '1px solid #cbd5e1' }}>
+                        {post.postMediaType === 'video' ? (
+                          <video src={post.postMedia} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: '420px', display: 'block', background: '#000' }} />
+                        ) : (
+                          <img src={post.postMedia} alt="Media" onClick={() => setLightboxImage({ url: post.postMedia!, title: `Post by ${displayPostAuthor}` })} style={{ width: '100%', maxHeight: '260px', objectFit: 'cover', display: 'block', cursor: 'zoom-in' }} />
+                        )}
                       </div>
                     )
                   )}
@@ -25799,13 +25800,11 @@ export function App() {
                               <span style={{ fontSize: '8px', color: '#94a3b8' }}>{formatRelativeTime(p, nowTick)}</span>
                             </div>
                             <div style={{ fontSize: '11px', lineHeight: 1.4 }}>{p.content}</div>
-                            {p.postMedia && (
-                              <img
-                                src={p.postMedia}
-                                alt="Post Media"
-                                style={{ width: '100%', maxHeight: '120px', objectFit: 'cover', borderRadius: '6px' }}
-                              />
-                            )}
+                            {p.postMedia && (p.postMediaType === 'video' ? (
+                              <video src={p.postMedia} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: '180px', borderRadius: '6px', background: '#000' }} />
+                            ) : (
+                              <img src={p.postMedia} alt="Post Media" style={{ width: '100%', maxHeight: '120px', objectFit: 'cover', borderRadius: '6px' }} />
+                            ))}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '10px', marginTop: '4px' }}>
                               <button
                                 type="button"
