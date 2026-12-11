@@ -27419,29 +27419,6 @@ export function App() {
                         </div>
                       </div>
 
-                      {canViewPeerContact && (selectedPeerProfile.email || selectedPeerProfile.phoneNumber) ? (
-                        <div
-                          style={{
-                            padding: '12px 14px',
-                            borderRadius: '10px',
-                            backgroundColor: '#191c26',
-                            border: '1px solid #2d3244',
-                            fontSize: '11px',
-                            color: '#cbd5e1',
-                            fontFamily: 'monospace',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '4px'
-                          }}
-                        >
-                          <div style={{ fontSize: '9px', color: '#38bdf8', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                            Public Contact Info
-                          </div>
-                          {selectedPeerProfile.email ? <div>Email: {selectedPeerProfile.email}</div> : null}
-                          {selectedPeerProfile.phoneNumber ? <div>Phone: {selectedPeerProfile.phoneNumber}</div> : null}
-                        </div>
-                      ) : null}
-
                       {/* Engineering Bio / Summary */}
                       <div
                         style={{
