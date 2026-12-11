@@ -9883,49 +9883,46 @@ export function App() {
     e.preventDefault();
     if (!requireAuthForAction('feed', 'create_post')) return;
     const cleanContent = safeTrim(newPostContent);
-    if (!cleanContent && !newPostImage) return;
+    if (!cleanContent && !newPostImage && !newPostVideo) return;
     sound.playSuccess();
     const myNodeId = getMyActiveNodeId() || '';
+    let uploadedVideo: any = null;
+    if (newPostVideo) {
+      setIsUploadingPostVideo(true);
+      try {
+        const formData = new FormData();
+        formData.append('file', newPostVideo);
+        const uploadResponse = await fetch(API_ENDPOINTS.POSTS() + '/media', { method: 'POST', credentials: 'include', headers: getAuthHeaders(), body: formData });
+        const uploadPayload = await uploadResponse.json().catch(() => ({}));
+        if (!uploadResponse.ok || !uploadPayload.media_storage_key || !uploadPayload.media_cloud_url) throw new Error(uploadPayload.detail || 'Video upload failed. Please try again.');
+        uploadedVideo = uploadPayload;
+      } catch (error) {
+        triggerToast(error instanceof Error ? error.message : 'Video upload failed. Please try again.');
+        setIsUploadingPostVideo(false);
+        return;
+      }
+      setIsUploadingPostVideo(false);
+    }
     const nowPostMs = Date.now();
     const newPost: PostItem = {
-      id: `post-${nowPostMs}`,
-      author: userName || myNodeId,
-      authorId: myNodeId,
-      badge: userHeadline || '',
-      avatar: avatarUrl,
-      time: 'Just now',
-      createdAt: nowPostMs,
-      content: cleanContent,
-      verifications: 0,
-      verified: false,
-      comments: [],
-      telemetryStats: undefined,
-      postMedia: newPostImage || undefined
+      id: 'post-' + nowPostMs, author: userName || myNodeId, authorId: myNodeId, badge: userHeadline || '', avatar: avatarUrl,
+      time: 'Just now', createdAt: nowPostMs, content: cleanContent, verifications: 0, verified: false, comments: [], telemetryStats: undefined,
+      postMedia: newPostImage || uploadedVideo?.media_url || undefined, postMediaType: uploadedVideo ? 'video' : 'image'
     };
     setPosts((prev) => [newPost, ...prev]);
-    setNewPostContent('');
-    setNewPostImage(null);
-    clearPersistedPostDraft();
-    logUserActivity(`Published a new post on Feed: "${cleanContent.slice(0, 80)}"${newPostImage ? ' (with photo)' : ''}`);
-    triggerToast('🚀 Post published across the CHIXUS network!');
-
-    // Persist post to backend so other operators on other devices see it immediately
+    setNewPostContent(''); setNewPostImage(null); setNewPostVideo(null);
+    if (newPostVideoPreview) URL.revokeObjectURL(newPostVideoPreview);
+    setNewPostVideoPreview(null); clearPersistedPostDraft();
+    logUserActivity('Published a new post on Feed: ' + cleanContent.slice(0, 80) + (uploadedVideo ? ' (with video)' : newPostImage ? ' (with photo)' : ''));
+    triggerToast('Post published to the CHIXUS Feed!');
     try {
-      const safeImg = newPostImage || null;
       const encodedText = encodePostContentForBackend(newPost, myNodeId);
-      await fetch(API_ENDPOINTS.POSTS(), {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          author_id: myNodeId,
-          author: userName || myNodeId,
-          content: encodedText,
-          raw_content: cleanContent,
-          image_url: safeImg
-        })
+      const postResponse = await fetch(API_ENDPOINTS.POSTS(), {
+        method: 'POST', credentials: 'include', headers: getAuthHeaders(),
+        body: JSON.stringify({ author_id: myNodeId, author: userName || myNodeId, content: encodedText, raw_content: cleanContent, image_url: newPostImage || null, media_type: uploadedVideo ? 'video' : null, media_storage_key: uploadedVideo?.media_storage_key || null, media_cloud_url: uploadedVideo?.media_cloud_url || null })
       });
-    } catch {}
+      if (!postResponse.ok) { const payload = await postResponse.json().catch(() => ({})); triggerToast(payload.detail || 'The post could not be saved to the shared feed.'); }
+    } catch { triggerToast('The post could not reach the shared feed. Please check your connection.'); }
   };
 
   // Share post internally to the CHIXUS Network Feed (Clean Tamper-Proof Embedded Reshare Card)
