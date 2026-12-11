@@ -16026,17 +16026,27 @@ export function App() {
                 <input
                   ref={postFileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/mp4,video/webm,video/quicktime"
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      const reader = new FileReader();
-                      reader.onload = async () => {
-                        const compressed = await compressImageDataUrl(reader.result as string, 640, 0.72);
-                        setNewPostImage(compressed);
-                      };
-                      reader.readAsDataURL(file);
+                      if (file.type.startsWith('video/')) {
+                        if (file.size > 100 * 1024 * 1024) triggerToast('Videos must be 100 MB or smaller.');
+                        else {
+                          if (newPostVideoPreview) URL.revokeObjectURL(newPostVideoPreview);
+                          setNewPostImage(null);
+                          setNewPostVideo(file);
+                          setNewPostVideoPreview(URL.createObjectURL(file));
+                        }
+                      } else if (file.type.startsWith('image/')) {
+                        setNewPostVideo(null);
+                        if (newPostVideoPreview) URL.revokeObjectURL(newPostVideoPreview);
+                        setNewPostVideoPreview(null);
+                        const reader = new FileReader();
+                        reader.onload = async () => setNewPostImage(await compressImageDataUrl(reader.result as string, 640, 0.72));
+                        reader.readAsDataURL(file);
+                      } else triggerToast('Choose an image or an MP4, WebM, or MOV video.');
                     }
                     e.target.value = '';
                   }}
