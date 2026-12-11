@@ -2136,7 +2136,7 @@ export function App() {
     targetTab: 'feed' | 'inspect' | 'metrics' | 'messages' | 'search' | 'settings' | 'more' = activeTab,
     action?: string
   ): boolean => {
-    if (!isGuestMode) return true;
+    if (!isGuestMode || (targetTab === 'inspect' && action === 'inspect_scan')) return true;
     sound.playClick();
     setAuthPromptModal({ isOpen: true, targetTab, action });
     return false;
@@ -5111,6 +5111,16 @@ export function App() {
   // FASTAPI LIVE BACKEND & WEBSOCKET STREAM CONTRACT
   // ==================================================
   const [coreDiagnostic, setCoreDiagnostic] = useState<CoreDiagnosticResponse | null>(null);
+  const [guestScanCount, setGuestScanCount] = useState<number>(() => {
+    try { return Math.max(0, Math.min(3, Number(localStorage.getItem('chixus_guest_inspect_scans_v1') || 0))); } catch { return 0; }
+  });
+  const [showInspectFeedback, setShowInspectFeedback] = useState<boolean>(false);
+  const [inspectFeedbackRating, setInspectFeedbackRating] = useState<number>(0);
+  const [inspectFeedbackMessage, setInspectFeedbackMessage] = useState<string>('');
+  const [isSubmittingInspectFeedback, setIsSubmittingInspectFeedback] = useState<boolean>(false);
+  const [inspectFeedbackSubmitted, setInspectFeedbackSubmitted] = useState<boolean>(() => {
+    try { return localStorage.getItem('chixus_guest_inspect_feedback_submitted_v1') === 'true'; } catch { return false; }
+  });
   const [inspectScanMessage, setInspectScanMessage] = useState<string>('');
   const [fastApiHealth, setFastApiHealth] = useState<{
     status: string;
@@ -10260,6 +10270,51 @@ export function App() {
     connectWs(getWebSocketUrl());
   };
 
+
+  const getGuestInspectSessionId = (): string => {
+    try {
+      let guestId = localStorage.getItem('chixus_guest_inspect_session_v1') || '';
+      if (!/^[A-Za-z0-9_-]{24,128}$/.test(guestId)) {
+        guestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('-');
+        localStorage.setItem('chixus_guest_inspect_session_v1', guestId);
+      }
+      return guestId;
+    } catch {
+      return 'guest-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+    }
+  };
+
+  const submitGuestInspectFeedback = async () => {
+    if (!coreDiagnostic?.inspection_id || inspectFeedbackRating < 1 || isSubmittingInspectFeedback) return;
+    setIsSubmittingInspectFeedback(true);
+    try {
+      const response = await fetch(getBackendBaseUrl() + '/api/v1/inspect/guest-feedback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Chixus-Guest-ID': getGuestInspectSessionId()
+        },
+        body: JSON.stringify({
+          inspection_id: coreDiagnostic.inspection_id,
+          rating: inspectFeedbackRating,
+          message: inspectFeedbackMessage.trim()
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || 'Feedback could not be submitted.');
+      setInspectFeedbackSubmitted(true);
+      setShowInspectFeedback(false);
+      try { localStorage.setItem('chixus_guest_inspect_feedback_submitted_v1', 'true'); } catch {}
+      triggerToast('Thank you. Your feedback has been sent to CHIXUS SYSTEM.');
+    } catch (error: any) {
+      triggerToast(error?.message || 'Feedback could not be submitted. Please try again.');
+    } finally {
+      setIsSubmittingInspectFeedback(false);
+    }
+  };
+
   // -------------------------------------------------------------
   // STATIC SNAPSHOT VERIFICATION & REPAIR PROCEDURE UNLOCK
   // (POST http://localhost:8000/api/v1/inspect-scan via FormData)
@@ -10377,6 +10432,9 @@ export function App() {
       }
 
       const multipartHeaders = getAuthMultipartHeaders();
+      if (isGuestMode) {
+        multipartHeaders['X-Chixus-Guest-ID'] = getGuestInspectSessionId();
+      }
       const res = await fetch(API_ENDPOINTS.INSPECT_SCAN(), {
         method: 'POST',
         credentials: 'include',
@@ -10389,9 +10447,18 @@ export function App() {
       setIsScanning(false);
 
       if (res.ok) {
-        const rawDiag: CoreDiagnosticResponse = await res.json();
+        const rawDiag: CoreDiagnosticResponse & { guest_scan_count?: number; guest_scans_remaining?: number; feedback_prompt_due?: boolean } = await res.json();
         const diag = normalizeCoreDiagnostic(rawDiag);
         setCoreDiagnostic(diag);
+        if (isGuestMode && typeof rawDiag.guest_scan_count === 'number') {
+          setGuestScanCount(rawDiag.guest_scan_count);
+          try { localStorage.setItem('chixus_guest_inspect_scans_v1', String(rawDiag.guest_scan_count)); } catch {}
+        }
+        if (isGuestMode && rawDiag.feedback_prompt_due && !inspectFeedbackSubmitted) {
+          setInspectFeedbackRating(0);
+          setInspectFeedbackMessage('');
+          setShowInspectFeedback(true);
+        }
 
         const newLogEntry: ScanLog = {
           id: `scan-${Date.now()}`,
@@ -10438,6 +10505,9 @@ export function App() {
         const errorBody = await res.json().catch(() => null);
         const reason = typeof errorBody?.detail === 'string' ? errorBody.detail : `The inspection service returned HTTP ${res.status}.`;
         setInspectScanMessage(`Inspection could not be completed: ${reason} Your captured image remains available; please try again when the service is reachable.`);
+        if (isGuestMode && res.status === 403 && /3 guest scans|scan limit/i.test(reason)) {
+          setAuthPromptModal({ isOpen: true, targetTab: 'inspect', action: 'guest_scan_limit' });
+        }
         triggerToast('⚠️ Inspection scan request failed.');
       }
     } catch (error) {
@@ -16998,6 +17068,36 @@ export function App() {
           {/* ======================================================== */}
           {activeTab === 'inspect' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {isGuestMode && (
+                <div style={{ border: '1px solid #38bdf8', borderRadius: '12px', padding: '12px 14px', background: darkModeTheme ? 'rgba(8,47,73,0.35)' : '#eff6ff', color: darkModeTheme ? '#e0f2fe' : '#0c4a6e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700 }}>Guest testing</div>
+                    <div style={{ fontSize: '11px', opacity: 0.8 }}>Three Inspect scans available without registration</div>
+                  </div>
+                  <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{guestScanCount}/3</div>
+                </div>
+              )}
+              {isGuestMode && showInspectFeedback && coreDiagnostic && (
+                <div role="dialog" aria-modal="true" aria-label="Rate CHIXUS Inspect" style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(2,6,23,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px' }}>
+                  <div style={{ width: '100%', maxWidth: '420px', borderRadius: '16px', padding: '20px', background: darkModeTheme ? '#0f172a' : '#ffffff', border: '1px solid #334155', boxShadow: '0 20px 60px rgba(0,0,0,0.4)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                      <div style={{ fontSize: '17px', fontWeight: 800, color: darkModeTheme ? '#f8fafc' : '#0f172a' }}>How was your first scan?</div>
+                      <button type="button" onClick={() => setShowInspectFeedback(false)} aria-label="Close feedback" style={{ color: darkModeTheme ? '#cbd5e1' : '#475569', fontSize: '22px', lineHeight: 1 }}>×</button>
+                    </div>
+                    <p style={{ fontSize: '12px', color: darkModeTheme ? '#94a3b8' : '#64748b', marginTop: '8px' }}>Rate your experience and tell CHIXUS what worked or needs improvement.</p>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', margin: '18px 0' }}>
+                      {[1,2,3,4,5].map((rating) => (
+                        <button key={rating} type="button" onClick={() => setInspectFeedbackRating(rating)} aria-label={'Rate ' + rating + ' out of 5'} style={{ border: 0, background: 'transparent', color: rating <= inspectFeedbackRating ? '#f59e0b' : '#64748b', fontSize: '30px', cursor: 'pointer' }}>★</button>
+                      ))}
+                    </div>
+                    <textarea value={inspectFeedbackMessage} onChange={(event) => setInspectFeedbackMessage(event.target.value)} maxLength={2000} rows={4} placeholder="Tell us about the result and your experience..." style={{ width: '100%', resize: 'vertical', borderRadius: '10px', border: '1px solid #475569', background: darkModeTheme ? '#020617' : '#f8fafc', color: darkModeTheme ? '#f8fafc' : '#0f172a', padding: '11px', fontSize: '13px' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
+                      <button type="button" onClick={() => setShowInspectFeedback(false)} style={{ padding: '10px 12px', borderRadius: '9px', color: darkModeTheme ? '#cbd5e1' : '#475569', fontSize: '12px' }}>Not now</button>
+                      <button type="button" disabled={inspectFeedbackRating < 1 || isSubmittingInspectFeedback} onClick={submitGuestInspectFeedback} style={{ padding: '10px 14px', borderRadius: '9px', background: inspectFeedbackRating < 1 ? '#475569' : '#0284c7', color: '#ffffff', fontWeight: 700, fontSize: '12px', opacity: isSubmittingInspectFeedback ? 0.6 : 1 }}>{isSubmittingInspectFeedback ? 'Sending...' : 'Send feedback'}</button>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div
                 className={`feed-card-lift ${isScanning ? 'telemetric-pulse-glow' : ''}`}
                 style={{
