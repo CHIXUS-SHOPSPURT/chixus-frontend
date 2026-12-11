@@ -48,12 +48,21 @@ export interface SampleBoard {
 export interface CoreDiagnosticResponse {
   inspection_id?: string;
   inspection_status?: "COMPLETED" | "INCONCLUSIVE" | "PROCESSING" | "FAILED" | "CANCELLED";
+  equipment_identification?: string | null;
   fault_detected?: boolean;
+  fault_classification?: string | null;
   confidence_score?: number;
   simple_explanation?: string;
   technical_findings?: string;
+  supporting_evidence?: string[];
+  knowledge_base_references?: string[];
   recommended_next_steps?: string[];
   technician_repair_guidance?: string | null;
+  created_at?: string;
+  requires_physical_testing?: boolean;
+  requires_engineer_verification?: boolean;
+  voice_explanation?: string;
+  board_id?: string | null;
   safety_warning?: string;
   status: "SUCCESS" | "NO_FAULT_DETECTED" | "REROUTE_TO_SPECIALIST";
   reroute_reason: "LOW_VISION_CONFIDENCE" | "LOW_DIAGNOSTIC_CONFIDENCE" | null;
