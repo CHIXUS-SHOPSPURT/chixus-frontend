@@ -27351,7 +27351,6 @@ export function App() {
                     const isPeerLinked = isOwnPeer || isConnectedToUser(selectedPeerProfile.name, peerOpId);
                     const canViewPeerFull = isOwnPeer || isPeerLinked || selectedPeerProfile.isPublic !== false;
                     const canViewPeerMetrics = isOwnPeer || (canViewPeerFull && selectedPeerProfile.showInspectionCounts !== false);
-                    const canViewPeerContact = isOwnPeer || (canViewPeerFull && selectedPeerProfile.showContactInfo === true);
                     const cleanPeerHeadline = sanitizeOperatorHeadline(selectedPeerProfile.headline);
 
                     return (
