@@ -562,6 +562,7 @@ interface PostItem {
   comments: string[];
   telemetryStats?: string;
   postMedia?: string;
+  postMediaType?: 'image' | 'video';
   resharedPost?: ResharedPostData;
 }
 
@@ -4589,7 +4590,8 @@ export function App() {
             const rawAvatar = row.author_avatar || row.avatar || row.avatar_url || row.avatarUrl || '';
             const rawTimestamp = row.created_at ?? row.timestamp ?? row.createdAt;
             const rowCreatedAt = parsePostTimestamp({ createdAt: rawTimestamp }) || Date.now();
-            const media = row.image_url || row.imageUrl || undefined;
+            const media = row.media_url || row.image_url || row.imageUrl || undefined;
+            const mediaType = String(row.media_type || 'image').toLowerCase();
 
             const norm = normalizePostWithReshare({
               id: bId,
@@ -4603,7 +4605,8 @@ export function App() {
               verifications: Number(row.likes_count ?? row.likesCount ?? 0) || 0,
               verified: Boolean(row.liked_by_me),
               comments: [],
-              postMedia: media
+              postMedia: media,
+              postMediaType: mediaType === 'video' ? 'video' : 'image'
             });
 
             const trueAuthorId = String(norm.authorId || rawRowAuthorId || '').trim().toUpperCase();
@@ -4898,6 +4901,9 @@ export function App() {
   const [newPostImage, setNewPostImage] = useState<string | null>(
     initialRestoredPostDraft?.image || null
   );
+  const [newPostVideo, setNewPostVideo] = useState<File | null>(null);
+  const [newPostVideoPreview, setNewPostVideoPreview] = useState<string | null>(null);
+  const [isUploadingPostVideo, setIsUploadingPostVideo] = useState(false);
   const [postDraftLastSavedAt, setPostDraftLastSavedAt] = useState<number | null>(
     initialRestoredPostDraft?.updatedAt || null
   );
