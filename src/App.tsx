@@ -9892,7 +9892,7 @@ export function App() {
       try {
         const formData = new FormData();
         formData.append('file', newPostVideo);
-        const uploadResponse = await fetch(API_ENDPOINTS.POSTS() + '/media', { method: 'POST', credentials: 'include', headers: getAuthHeaders(), body: formData });
+        const uploadResponse = await fetch(API_ENDPOINTS.POSTS() + '/media', { method: 'POST', credentials: 'include', headers: getAuthMultipartHeaders(), body: formData });
         const uploadPayload = await uploadResponse.json().catch(() => ({}));
         if (!uploadResponse.ok || !uploadPayload.media_storage_key || !uploadPayload.media_cloud_url) throw new Error(uploadPayload.detail || 'Video upload failed. Please try again.');
         uploadedVideo = uploadPayload;
@@ -9921,7 +9921,9 @@ export function App() {
         method: 'POST', credentials: 'include', headers: getAuthHeaders(),
         body: JSON.stringify({ author_id: myNodeId, author: userName || myNodeId, content: encodedText, raw_content: cleanContent, image_url: newPostImage || null, media_type: uploadedVideo ? 'video' : null, media_storage_key: uploadedVideo?.media_storage_key || null, media_cloud_url: uploadedVideo?.media_cloud_url || null })
       });
-      if (!postResponse.ok) { const payload = await postResponse.json().catch(() => ({})); triggerToast(payload.detail || 'The post could not be saved to the shared feed.'); }
+      const savedPayload = await postResponse.json().catch(() => ({}));
+      if (!postResponse.ok) triggerToast(savedPayload.detail || 'The post could not be saved to the shared feed.');
+      else if (savedPayload.id) setPosts((prev) => prev.map((item) => item.id === newPost.id ? { ...item, id: 'backend-post-' + savedPayload.id, postMedia: savedPayload.media_url || item.postMedia, postMediaType: savedPayload.media_type === 'video' ? 'video' : item.postMediaType } : item));
     } catch { triggerToast('The post could not reach the shared feed. Please check your connection.'); }
   };
 
