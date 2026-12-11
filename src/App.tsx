@@ -415,7 +415,7 @@ export interface StoredScanLog {
   details?: string;
   verificationStatus?: 'PASS' | 'UNCONFIRMED' | 'NOT_VERIFIED';
   visionConfidence?: number;
-  diagnosticConfidence?: number;
+  diagnosticConfidence?: number | null;
   inspectionReport?: CoreDiagnosticResponse;
 }
 
@@ -1083,7 +1083,7 @@ interface ScanLog {
   boardTitle?: string;
   verificationStatus?: 'PASS' | 'UNCONFIRMED' | 'NOT_VERIFIED';
   visionConfidence?: number;
-  diagnosticConfidence?: number;
+  diagnosticConfidence?: number | null;
   inspectionReport?: CoreDiagnosticResponse;
 }
 
@@ -10469,8 +10469,12 @@ export function App() {
         }
 
         const visionConfidence = Math.round((diag.vision_analysis?.vision_confidence_score || 0) * 100);
-        const diagnosticConfidence = Number(diag.confidence_score || 0);
-        const combinedConfidence = Math.min(visionConfidence, diagnosticConfidence);
+        const diagnosticConfidence = diag.circuit_reasoning
+          ? Math.round(Number(diag.circuit_reasoning.reasoning_confidence_score || 0) * 100)
+          : null;
+        const combinedConfidence = diagnosticConfidence === null
+          ? visionConfidence
+          : Math.min(visionConfidence, diagnosticConfidence);
         const verificationStatus: ScanLog['verificationStatus'] =
           combinedConfidence >= 85 ? 'PASS' :
           combinedConfidence >= 75 ? 'UNCONFIRMED' : 'NOT_VERIFIED';
@@ -10481,11 +10485,11 @@ export function App() {
           createdAt: Date.now(),
           image: frameToScan,
           fileName: 'optical_spatial_scan.jpg',
-          accuracy: `${combinedConfidence.toFixed(1)}%`,
+          accuracy: `${visionConfidence.toFixed(1)}% visual`, 
           totalInspections: scanLogs.length + 1,
           status: diag.inspection_status === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : diag.status === 'NO_FAULT_DETECTED' ? 'NO_VISIBLE_FAULT' : diag.status === 'SUCCESS' ? 'POSSIBLE_VISIBLE_FAULT' : 'WARNING',
           label: diag.vision_analysis.detected_anomaly,
-          confidence: `${combinedConfidence.toFixed(1)}%`,
+          confidence: diagnosticConfidence === null ? 'Not established' : `${diagnosticConfidence.toFixed(1)}% diagnostic`,
           details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`,
           boardId: linkedBoard?.boardId,
           boardTitle: linkedBoard?.title,
@@ -18292,22 +18296,37 @@ export function App() {
                         </div>
                       )}
 
-                      {/* Safety & Confidence Meters */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                        <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>HOW SURE THE CAMERA IS</div>
-                          <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
+                      {/* Separate visual, diagnostic and physical-safety indicators */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
+                        <div style={{ padding: '9px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>VISUAL DETECTION CONFIDENCE</div>
+                          <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8' }}>
                             {typeof coreDiagnostic?.vision_analysis?.vision_confidence_score === 'number' ? `${(coreDiagnostic.vision_analysis.vision_confidence_score * 100).toFixed(1)}%` : 'Not reported'}
                           </div>
                           <div style={{ fontSize: '9px', color: darkModeTheme ? '#94a3b8' : '#64748b', marginTop: '3px' }}>
-                            How sure Inspect is about what it sees. Not a repair-success score.
+                            How confident the camera is about the visible features. It does not confirm a fault or prove the equipment works.
                           </div>
                         </div>
 
-                        <div style={{ padding: '8px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
-                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ELECTRICAL SAFETY</div>
-                          <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#10b981' }}>
-                            Not verified by camera
+                        <div style={{ padding: '9px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>DIAGNOSTIC CONFIDENCE</div>
+                          <div style={{ fontSize: '15px', fontWeight: 900, fontFamily: 'monospace', color: '#a78bfa' }}>
+                            {coreDiagnostic?.circuit_reasoning
+                              ? `${(coreDiagnostic.circuit_reasoning.reasoning_confidence_score * 100).toFixed(1)}%`
+                              : coreDiagnostic?.status === 'NO_FAULT_DETECTED' ? 'No fault identified' : 'Not established'}
+                          </div>
+                          <div style={{ fontSize: '9px', color: darkModeTheme ? '#94a3b8' : '#64748b', marginTop: '3px' }}>
+                            How strongly the available evidence supports the diagnosis. This is not repair-success confidence.
+                          </div>
+                        </div>
+
+                        <div style={{ padding: '9px 10px', borderRadius: '6px', background: darkModeTheme ? '#090d16' : '#f8fafc', border: darkModeTheme ? '1px solid #1e2638' : '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#94a3b8' }}>ELECTRICAL SAFETY VERIFICATION</div>
+                          <div style={{ fontSize: '13px', fontWeight: 900, fontFamily: 'monospace', color: '#fbbf24' }}>
+                            Not verified — physical testing required
+                          </div>
+                          <div style={{ fontSize: '9px', color: darkModeTheme ? '#94a3b8' : '#64748b', marginTop: '3px' }}>
+                            A camera cannot confirm electrical safety. This is a test status, not an AI percentage.
                           </div>
                         </div>
                       </div>
