@@ -413,6 +413,10 @@ export interface StoredScanLog {
   label?: string;
   confidence?: string;
   details?: string;
+  verificationStatus?: 'PASS' | 'UNCONFIRMED' | 'NOT_VERIFIED';
+  visionConfidence?: number;
+  diagnosticConfidence?: number;
+  inspectionReport?: CoreDiagnosticResponse;
 }
 
 export const saveScanLogToIndexedDB = async (log: StoredScanLog): Promise<void> => {
@@ -1077,6 +1081,10 @@ interface ScanLog {
   details?: string;
   boardId?: string;
   boardTitle?: string;
+  verificationStatus?: 'PASS' | 'UNCONFIRMED' | 'NOT_VERIFIED';
+  visionConfidence?: number;
+  diagnosticConfidence?: number;
+  inspectionReport?: CoreDiagnosticResponse;
 }
 
 // ==========================================
@@ -10460,20 +10468,31 @@ export function App() {
           setShowInspectFeedback(true);
         }
 
+        const visionConfidence = Math.round((diag.vision_analysis?.vision_confidence_score || 0) * 100);
+        const diagnosticConfidence = Number(diag.confidence_score || 0);
+        const combinedConfidence = Math.min(visionConfidence, diagnosticConfidence);
+        const verificationStatus: ScanLog['verificationStatus'] =
+          combinedConfidence >= 85 ? 'PASS' :
+          combinedConfidence >= 75 ? 'UNCONFIRMED' : 'NOT_VERIFIED';
+
         const newLogEntry: ScanLog = {
           id: `scan-${Date.now()}`,
           timestamp: new Date().toLocaleString(),
           createdAt: Date.now(),
           image: frameToScan,
           fileName: 'optical_spatial_scan.jpg',
-          accuracy: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
+          accuracy: `${combinedConfidence.toFixed(1)}%`,
           totalInspections: scanLogs.length + 1,
           status: diag.inspection_status === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : diag.status === 'NO_FAULT_DETECTED' ? 'NO_VISIBLE_FAULT' : diag.status === 'SUCCESS' ? 'POSSIBLE_VISIBLE_FAULT' : 'WARNING',
           label: diag.vision_analysis.detected_anomaly,
-          confidence: `${(diag.vision_analysis.vision_confidence_score * 100).toFixed(1)}%`,
+          confidence: `${combinedConfidence.toFixed(1)}%`,
           details: `Vision: ${diag.vision_analysis.board_condition} • ${diag.vision_analysis.detected_anomaly}`,
           boardId: linkedBoard?.boardId,
-          boardTitle: linkedBoard?.title
+          boardTitle: linkedBoard?.title,
+          verificationStatus,
+          visionConfidence,
+          diagnosticConfidence,
+          inspectionReport: diag
         };
         setScanLogs((prev) => [newLogEntry, ...prev]);
         saveScanLogToIndexedDB(newLogEntry).catch(() => {});
@@ -23607,13 +23626,15 @@ export function App() {
               id="optical-scan-preview-pane"
               style={{
                 width: '100%',
-                maxWidth: '440px',
+                maxWidth: '520px',
+                maxHeight: '90vh',
                 background: '#121622',
                 border: '1px solid #38bdf8',
                 borderRadius: '16px',
                 display: 'flex',
                 flexDirection: 'column',
-                overflow: 'hidden',
+                overflowY: 'auto',
+                overflowX: 'hidden',
                 boxShadow: '0 20px 60px rgba(0, 0, 0, 0.95)'
               }}
               onClick={(e) => e.stopPropagation()}
@@ -23660,32 +23681,68 @@ export function App() {
               {/* Proof Details */}
               <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace' }}>
-                  <span style={{ color: '#94a3b8' }}>Model Verification Accuracy:</span>
-                  <span style={{ color: '#34d399', fontWeight: 900 }}>{previewModalImage.accuracy}</span>
+                  <span style={{ color: '#94a3b8' }}>Inspection Confidence:</span>
+                  <span style={{ color: previewModalImage.verificationStatus === 'PASS' ? '#34d399' : previewModalImage.verificationStatus === 'UNCONFIRMED' ? '#fbbf24' : '#fb7185', fontWeight: 900 }}>{previewModalImage.accuracy}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace' }}>
-                  <span style={{ color: '#94a3b8' }}>Inspection Status:</span>
+                  <span style={{ color: '#94a3b8' }}>Inspection Outcome:</span>
                   <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>{previewModalImage.status}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace' }}>
+                  <span style={{ color: '#94a3b8' }}>Confidence Gate:</span>
+                  <span style={{ color: previewModalImage.verificationStatus === 'PASS' ? '#34d399' : previewModalImage.verificationStatus === 'UNCONFIRMED' ? '#fbbf24' : '#fb7185', fontWeight: 900 }}>
+                    {previewModalImage.verificationStatus || 'LEGACY RECORD'}
+                  </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace' }}>
                   <span style={{ color: '#94a3b8' }}>Anti-Tamper Lock:</span>
                   <span style={{ color: '#fbbf24', fontWeight: 'bold' }}>Active (4-Day Minimum Hold)</span>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: '6px',
-                    padding: '8px 10px',
-                    borderRadius: '6px',
-                    background: 'rgba(56, 189, 248, 0.08)',
-                    border: '1px solid rgba(56, 189, 248, 0.25)',
-                    fontSize: '9px',
-                    fontFamily: 'monospace',
-                    color: '#94a3b8'
-                  }}
-                >
-                  Proof hash stored permanently in browser local cache. Cannot be manipulated or forged by client operators.
-                </div>
+                {previewModalImage.inspectionReport ? (
+                  <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <section style={{ padding: '12px', borderRadius: '8px', background: '#0b1020', border: '1px solid #273449' }}>
+                      <h4 style={{ margin: '0 0 8px', color: '#7dd3fc', fontSize: '11px', fontWeight: 900, fontFamily: 'monospace' }}>INSPECTION REPORT</h4>
+                      <div style={{ color: '#e2e8f0', fontSize: '12px', lineHeight: 1.6 }}>
+                        <p style={{ margin: '0 0 6px' }}><strong>Equipment:</strong> {previewModalImage.inspectionReport.equipment_identification || 'Not identified'}</p>
+                        <p style={{ margin: '0 0 6px' }}><strong>Fault finding:</strong> {previewModalImage.inspectionReport.fault_classification || (previewModalImage.inspectionReport.fault_detected ? 'Possible fault identified' : 'No visible fault confirmed')}</p>
+                        <p style={{ margin: 0 }}><strong>Explanation:</strong> {previewModalImage.inspectionReport.simple_explanation}</p>
+                      </div>
+                    </section>
+                    <section style={{ padding: '12px', borderRadius: '8px', background: '#0b1020', border: '1px solid #273449' }}>
+                      <h4 style={{ margin: '0 0 8px', color: '#7dd3fc', fontSize: '11px', fontWeight: 900, fontFamily: 'monospace' }}>TECHNICAL FINDINGS & EVIDENCE</h4>
+                      <p style={{ margin: '0 0 8px', color: '#e2e8f0', fontSize: '12px', lineHeight: 1.6 }}>{previewModalImage.inspectionReport.technical_findings}</p>
+                      {(previewModalImage.inspectionReport.supporting_evidence || []).map((item, index) => (
+                        <p key={index} style={{ margin: '4px 0', color: '#cbd5e1', fontSize: '11px', lineHeight: 1.5 }}>• {item}</p>
+                      ))}
+                    </section>
+                    <section style={{ padding: '12px', borderRadius: '8px', background: '#0b1020', border: '1px solid #273449' }}>
+                      <h4 style={{ margin: '0 0 8px', color: '#7dd3fc', fontSize: '11px', fontWeight: 900, fontFamily: 'monospace' }}>REPAIR MANUAL GUIDANCE & NEXT STEPS</h4>
+                      {previewModalImage.inspectionReport.circuit_reasoning?.technician_repair_guidance && (
+                        <p style={{ margin: '0 0 8px', color: '#e2e8f0', fontSize: '12px', lineHeight: 1.6 }}>{previewModalImage.inspectionReport.circuit_reasoning.technician_repair_guidance}</p>
+                      )}
+                      {(previewModalImage.inspectionReport.circuit_reasoning?.repair_steps || []).map((item, index) => (
+                        <p key={`repair-${index}`} style={{ margin: '4px 0', color: '#cbd5e1', fontSize: '11px', lineHeight: 1.5 }}>• {item}</p>
+                      ))}
+                      {(previewModalImage.inspectionReport.recommended_next_steps || []).map((item, index) => (
+                        <p key={`next-${index}`} style={{ margin: '4px 0', color: '#cbd5e1', fontSize: '11px', lineHeight: 1.5 }}>• {item}</p>
+                      ))}
+                      {previewModalImage.inspectionReport.knowledge_base_references?.length ? (
+                        <p style={{ margin: '8px 0 0', color: '#94a3b8', fontSize: '10px', lineHeight: 1.5 }}>Sources: {previewModalImage.inspectionReport.knowledge_base_references.join(' • ')}</p>
+                      ) : null}
+                    </section>
+                    {previewModalImage.inspectionReport.safety_warning && (
+                      <section style={{ padding: '12px', borderRadius: '8px', background: '#2a160d', border: '1px solid #92400e' }}>
+                        <h4 style={{ margin: '0 0 6px', color: '#fbbf24', fontSize: '11px', fontWeight: 900, fontFamily: 'monospace' }}>SAFETY NOTICE</h4>
+                        <p style={{ margin: 0, color: '#fde68a', fontSize: '11px', lineHeight: 1.6 }}>{previewModalImage.inspectionReport.safety_warning}</p>
+                      </section>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '6px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>
+                    Full diagnostic details are not available for this older ledger record.
+                  </div>
+                )}
               </div>
 
               <div style={{ padding: '12px 18px', borderTop: '1px solid #232a3b', textAlign: 'right', background: '#161a28' }}>
