@@ -16110,7 +16110,12 @@ export function App() {
                     />
                   </div>
 
-                  {newPostImage && (
+                  {newPostVideoPreview ? (
+                    <div className="relative rounded-xl overflow-hidden border border-sky-400/40">
+                      <video src={newPostVideoPreview} controls playsInline className="w-full max-h-[220px] bg-black" />
+                      <button type="button" onClick={() => { setNewPostVideo(null); URL.revokeObjectURL(newPostVideoPreview); setNewPostVideoPreview(null); }} className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white"><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                  ) : newPostImage && (
                     <div className="relative rounded-xl overflow-hidden max-h-[180px] border border-sky-400/40">
                       <img src={newPostImage} alt="Preview" className="w-full max-h-[180px] object-cover" />
                       <button
@@ -16144,17 +16149,17 @@ export function App() {
                       }`}
                     >
                       <Camera className="h-3.5 w-3.5 text-sky-400" />
-                      <span>{tr('Add Media', userPreferences.language)}</span>
+                      <span>{tr('Add Photo / Video', userPreferences.language)}</span>
                     </button>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={!isGuestMode && !safeTrim(newPostContent) && !newPostImage}
+                    disabled={(!isGuestMode && !safeTrim(newPostContent) && !newPostImage && !newPostVideo) || isUploadingPostVideo}
                     className="tactical-brushed-silver-btn flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-mono text-[13px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="h-3.5 w-3.5 -rotate-12 text-[#070a10]" />
-                    <span>Share Update</span>
+                    <span>{isUploadingPostVideo ? 'Uploading video…' : 'Share Update'}</span>
                   </button>
 
                   {!isGuestMode && (
@@ -16243,7 +16248,7 @@ export function App() {
                       }`}
                     >
                       <Camera className="h-4 w-4 text-sky-400" />
-                      <span className="leading-tight">Add Media</span>
+                      <span className="leading-tight">Add Photo / Video</span>
                     </button>
 
                     <button
@@ -16256,7 +16261,12 @@ export function App() {
                     </button>
                   </div>
 
-                  {newPostImage && (
+                  {newPostVideoPreview ? (
+                    <div className="relative rounded-xl overflow-hidden border border-sky-400/40">
+                      <video src={newPostVideoPreview} controls playsInline className="w-full max-h-[260px] bg-black" />
+                      <button type="button" onClick={() => { setNewPostVideo(null); URL.revokeObjectURL(newPostVideoPreview); setNewPostVideoPreview(null); }} className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-white"><X className="h-4 w-4" /></button>
+                    </div>
+                  ) : newPostImage && (
                     <div className="relative rounded-xl overflow-hidden max-h-[200px] border border-sky-400/40">
                       <img src={newPostImage} alt="Preview" className="w-full max-h-[200px] object-cover" />
                       <button
