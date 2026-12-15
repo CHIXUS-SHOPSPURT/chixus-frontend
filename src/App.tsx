@@ -17827,6 +17827,7 @@ export function App() {
                     >
                       <div
                         aria-hidden="true"
+                        className="chixus-inspect-overlay-grid"
                         style={{
                           position: 'absolute',
                           inset: '5%',
@@ -17869,7 +17870,7 @@ export function App() {
                           </span>
                         </div>
                         <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
-                          Examining board imagery · Awaiting diagnostic response
+                          Scanning board surface · AI analysis running
                         </div>
                       </div>
                     </div>
