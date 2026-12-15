@@ -788,3 +788,40 @@
   }
   .chixus-inspect-scan-beam { top: 50% !important; opacity: .8 !important; }
 }
+
+
+/* Inspection HUD grid: subtle technical guides over the live board image. */
+.chixus-inspect-overlay-grid {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, .075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, .075) 1px, transparent 1px);
+  background-size: 34px 34px;
+  animation: chixusInspectGridBreathe 3.4s ease-in-out infinite;
+}
+.chixus-inspect-overlay-grid::before,
+.chixus-inspect-overlay-grid::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.chixus-inspect-overlay-grid::before {
+  background:
+    linear-gradient(#7dd3fc, #7dd3fc) left top / 24px 2px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) left top / 2px 24px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) right top / 24px 2px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) right top / 2px 24px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) left bottom / 24px 2px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) left bottom / 2px 24px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) right bottom / 24px 2px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) right bottom / 2px 24px no-repeat;
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, .7));
+}
+@keyframes chixusInspectGridBreathe {
+  0%, 100% { opacity: .42; }
+  50% { opacity: .8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chixus-inspect-overlay-grid { animation: none !important; opacity: .6; }
+}
