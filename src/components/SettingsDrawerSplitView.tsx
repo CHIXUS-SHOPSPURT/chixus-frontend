@@ -166,7 +166,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
     setScanReaderSettingBusy(true);
     setScanReaderSettingMessage('');
     try {
-      const response = await fetch(getBackendBaseUrl().replace(/\\/$/, '') + '/api/scan-reader/settings', {
+      const response = await fetch(getBackendBaseUrl() + '/api/scan-reader/settings', {
         method: 'PUT',
         headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled })
