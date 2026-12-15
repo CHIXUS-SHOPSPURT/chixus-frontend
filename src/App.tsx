@@ -10249,6 +10249,10 @@ export function App() {
             const rawDiag: CoreDiagnosticResponse = JSON.parse(event.data);
             const diag = normalizeCoreDiagnostic(rawDiag);
             setCoreDiagnostic(diag);
+            // Follow only an explicit optical recommendation returned by the live AI.
+            if (diag.recommended_optical_filter) {
+              setInspectorFilter(diag.recommended_optical_filter);
+            }
             if (diag.frame_latency_ms) {
               setLastFrameLatency(diag.frame_latency_ms);
             }
