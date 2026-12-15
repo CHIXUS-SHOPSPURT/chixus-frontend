@@ -759,3 +759,5 @@
 @media (prefers-reduced-motion: reduce) {
   .chixus-landing-scan-line { animation: none !important; opacity: .45 !important; }
 }
+
+.chixus-inspection-visual { container-type: size; }
