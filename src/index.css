@@ -744,3 +744,18 @@
 
 
 
+
+
+@keyframes chixusLandingScanSweep {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+  12% { opacity: .95; }
+  82% { opacity: .95; }
+  100% { transform: translate3d(0, calc(100cqh - 10px), 0); opacity: 0; }
+}
+.chixus-landing-scan-line {
+  animation: chixusLandingScanSweep 4.8s cubic-bezier(.4, 0, .2, 1) infinite;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chixus-landing-scan-line { animation: none !important; opacity: .45 !important; }
+}
