@@ -761,3 +761,30 @@
 }
 
 .chixus-inspection-visual { container-type: size; }
+
+
+/* CHIXUS Inspect: visible board sweep while the actual diagnostic request runs. */
+@keyframes chixusInspectBoardSweep {
+  0% { top: 0%; opacity: 0; }
+  8% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+@keyframes chixusInspectStatusPulse {
+  0%, 100% { opacity: .55; transform: scale(.88); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+.chixus-inspect-scan-beam {
+  animation: chixusInspectBoardSweep 3.4s ease-in-out infinite;
+  will-change: top, opacity;
+}
+.chixus-inspect-status-pulse {
+  animation: chixusInspectStatusPulse 1.3s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chixus-inspect-scan-beam,
+  .chixus-inspect-status-pulse {
+    animation: none !important;
+  }
+  .chixus-inspect-scan-beam { top: 50% !important; opacity: .8 !important; }
+}
