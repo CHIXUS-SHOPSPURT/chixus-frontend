@@ -39,6 +39,7 @@ import {
 } from '../services/accountService';
 import type { AiAccessLevel, UserPreferencesPayload } from '../types';
 import { tr } from '../i18n/translations';
+import { getAuthHeaders, getBackendBaseUrl } from '../apiConfig';
 
 export interface SettingsDrawerSplitViewProps {
   isOpen: boolean;
@@ -132,6 +133,9 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<RootSettingsTabId>('account');
   const [isMobileSubPageOpen, setIsMobileSubPageOpen] = useState(false);
+  const [scanReaderSharingEnabled, setScanReaderSharingEnabled] = useState(false);
+  const [scanReaderSettingBusy, setScanReaderSettingBusy] = useState(false);
+  const [scanReaderSettingMessage, setScanReaderSettingMessage] = useState('');
 
   const settingsSubpageHistoryActiveRef = useRef(false);
   const skipSettingsSubpagePopRef = useRef(false);
@@ -150,6 +154,33 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
       skipSettingsSubpagePopRef.current = false;
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch(getBackendBaseUrl().replace(/\\/$/, '') + '/api/scan-reader/settings', { headers: getAuthHeaders() })
+      .then(async response => { const data = await response.json(); if (response.ok) setScanReaderSharingEnabled(data.enabled === true); })
+      .catch(() => {});
+  }, [isOpen]);
+
+  const updateScanReaderSharing = async (enabled: boolean) => {
+    setScanReaderSettingBusy(true);
+    setScanReaderSettingMessage('');
+    try {
+      const response = await fetch(getBackendBaseUrl().replace(/\\/$/, '') + '/api/scan-reader/settings', {
+        method: 'PUT',
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not update Scan Reader access.');
+      setScanReaderSharingEnabled(data.enabled === true);
+      setScanReaderSettingMessage(enabled ? 'Scan Reader access enabled.' : 'All your Scan Readers are now inaccessible to other users.');
+    } catch (error: any) {
+      setScanReaderSettingMessage(error.message || 'Could not update Scan Reader access.');
+    } finally {
+      setScanReaderSettingBusy(false);
+    }
+  };
 
   // On Android, Back should leave a mobile Settings subpage before it closes
   // the entire Settings drawer or navigates to the previous CHIXUS screen.
@@ -1739,7 +1770,16 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
               {/* ============================================================ */}
               {/* SUBPAGE 3: PRIVACY AND SAFETY (CHIXUS AI PERMISSIONS) */}
               {/* ============================================================ */}
-              {activeTab === 'privacy' && (
+              {activeTab === 'privacy' && ( 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
+                  <div style={{ padding: '18px', borderRadius: '14px', background: darkModeTheme ? '#101d30' : '#eff6ff', border: darkModeTheme ? '1px solid #2563eb66' : '1px solid #bfdbfe' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                      <div><div style={{ fontSize: '13px', fontWeight: 900, color: '#38bdf8' }}>SCAN READER SHARING</div><div style={{ fontSize: '11px', lineHeight: 1.5, marginTop: '5px', color: darkModeTheme ? '#cbd5e1' : '#475569' }}>Allow other technicians to view diagnostic records only when you share a Scan Reader number. You can disable all reader access here at any time.</div></div>
+                      <button type="button" disabled={scanReaderSettingBusy} onClick={() => updateScanReaderSharing(!scanReaderSharingEnabled)} style={{ flexShrink: 0, borderRadius: '999px', padding: '9px 14px', fontSize: '11px', fontWeight: 800, color: '#fff', background: scanReaderSharingEnabled ? '#059669' : '#475569', opacity: scanReaderSettingBusy ? 0.6 : 1 }}>{scanReaderSettingBusy ? 'Saving…' : scanReaderSharingEnabled ? 'Enabled' : 'Disabled'}</button>
+                    </div>
+                    {scanReaderSettingMessage && <div role="status" style={{ marginTop: '10px', fontSize: '11px', color: darkModeTheme ? '#7dd3fc' : '#0369a1' }}>{scanReaderSettingMessage}</div>}
+                  </div>
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   <div
                     style={{
