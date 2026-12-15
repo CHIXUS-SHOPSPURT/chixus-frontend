@@ -17900,7 +17900,7 @@ export function App() {
                           </span>
                         </div>
                         <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
-                          Scanning panel surface · ${inspectorFilter === "normal" ? "Normal" : inspectorFilter === "grayscale" ? "Grayscale" : inspectorFilter === "high_contrast" ? "High Contrast" : "Edge Detect"} optical pass
+                          Scanning panel surface · {inspectorFilter === 'normal' ? 'Normal' : inspectorFilter === 'grayscale' ? 'Grayscale' : inspectorFilter === 'high_contrast' ? 'High Contrast' : 'Edge Detect'} optical pass
                         </div>
                       </div>
                     </div>
