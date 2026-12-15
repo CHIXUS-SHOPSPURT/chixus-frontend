@@ -138,7 +138,7 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
                 <img src={heroPcbImage} alt="Circuit board shown in a visual inspection demonstration" className="h-full w-full object-cover brightness-[.78] contrast-[1.12]" draggable={false} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06101d]/85 via-transparent to-[#06101d]/20" />
                 <div className="pointer-events-none absolute inset-0 matrix-grid-bg opacity-40" />
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 chixus-pcb-scan-beam opacity-90" style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(56,189,248,.04) 70%, rgba(56,189,248,.95) 100%)', height: '3px', top: '50%', boxShadow: '0 0 22px 5px rgba(14,165,233,.55)' }} />
+                <div className="chixus-landing-scan-line pointer-events-none absolute inset-x-0 top-0 h-[3px] opacity-90" style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(56,189,248,.04) 70%, rgba(56,189,248,.95) 100%)', boxShadow: '0 0 22px 5px rgba(14,165,233,.55)' }} />
                 <div className="pointer-events-none absolute inset-5 rounded-lg border border-sky-300/25">
                   <span className="absolute -left-px -top-px h-7 w-7 border-l-2 border-t-2 border-sky-300" />
                   <span className="absolute -right-px -top-px h-7 w-7 border-r-2 border-t-2 border-sky-300" />
