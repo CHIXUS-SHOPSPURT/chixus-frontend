@@ -5115,6 +5115,28 @@ export function App() {
   const [isTorchOn, setIsTorchOn] = useState<boolean>(false);
   const spatialScanIntervalRef = useRef<number | null>(null);
   const [inspectorFilter, setInspectorFilter] = useState<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'>('normal');
+  const scanFilterBeforeAutoRef = useRef<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'>('normal');
+
+  // Automatically cycle optical views only while a real Inspect request is running.
+  // Restore the operator's preferred view when the request completes or fails.
+  useEffect(() => {
+    if (!isScanning) return;
+    scanFilterBeforeAutoRef.current = inspectorFilter;
+    const scanModes: Array<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'> = [
+      'normal', 'grayscale', 'high_contrast', 'edge_detection'
+    ];
+    let modeIndex = 0;
+    setInspectorFilter(scanModes[modeIndex]);
+    const modeTimer = window.setInterval(() => {
+      modeIndex = (modeIndex + 1) % scanModes.length;
+      setInspectorFilter(scanModes[modeIndex]);
+    }, 1500);
+    return () => {
+      window.clearInterval(modeTimer);
+      setInspectorFilter(scanFilterBeforeAutoRef.current);
+    };
+  }, [isScanning]);
+
   const [cameraFacingMode, setCameraFacingMode] = useState<'environment' | 'user'>('environment');
   const [liveCameraError, setLiveCameraError] = useState<string | null>(null);
   const [preAiObjectResult, setPreAiObjectResult] = useState<PreAiObjectDetectionResult | null>(null);
@@ -17836,6 +17858,14 @@ export function App() {
                           boxShadow: 'inset 0 0 28px rgba(14, 165, 233, 0.08), 0 0 22px rgba(14, 165, 233, 0.12)'
                         }}
                       />
+                      <div aria-hidden="true" className="chixus-inspect-analysis-guides">
+                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-a" />
+                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-b" />
+                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-c" />
+                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-d" />
+                        <span className="chixus-inspect-axis-line chixus-inspect-axis-horizontal" />
+                        <span className="chixus-inspect-axis-line chixus-inspect-axis-vertical" />
+                      </div>
                       <div
                         aria-hidden="true"
                         className="chixus-inspect-scan-beam"
@@ -17870,7 +17900,7 @@ export function App() {
                           </span>
                         </div>
                         <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
-                          Scanning board surface · AI analysis running
+                          Scanning panel surface · ${inspectorFilter === "normal" ? "Normal" : inspectorFilter === "grayscale" ? "Grayscale" : inspectorFilter === "high_contrast" ? "High Contrast" : "Edge Detect"} optical pass
                         </div>
                       </div>
                     </div>
