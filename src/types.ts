@@ -88,6 +88,19 @@ export interface CoreDiagnosticResponse {
     minimum_engineer_tier: string;
   };
 
+  recommended_optical_filter?: 'normal' | 'grayscale' | 'high_contrast' | 'edge_detection';
+  optical_filter_reason?: string;
+  detection_regions?: Array<{
+    component: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    confidence: number;
+    observation?: string;
+  }>;
+  needs_additional_optical_pass?: boolean;
+
   bounding_box?: {
     x: number;
     y: number;
