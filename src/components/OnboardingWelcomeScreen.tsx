@@ -134,7 +134,7 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
                 <div className="flex items-center gap-2 text-sm font-bold text-white"><ScanLine size={17} className="text-sky-300" /> CHIXUS Inspect</div>
                 <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-300" /> Visual demo</span>
               </div>
-              <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#09101b] sm:aspect-[16/11]">
+              <div className="chixus-inspection-visual relative aspect-[4/3] overflow-hidden rounded-xl bg-[#09101b] sm:aspect-[16/11]">
                 <img src={heroPcbImage} alt="Circuit board shown in a visual inspection demonstration" className="h-full w-full object-cover brightness-[.78] contrast-[1.12]" draggable={false} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06101d]/85 via-transparent to-[#06101d]/20" />
                 <div className="pointer-events-none absolute inset-0 matrix-grid-bg opacity-40" />
