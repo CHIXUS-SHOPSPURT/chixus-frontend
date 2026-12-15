@@ -4591,7 +4591,13 @@ export function App() {
             const rawAvatar = row.author_avatar || row.avatar || row.avatar_url || row.avatarUrl || '';
             const rawTimestamp = row.created_at ?? row.timestamp ?? row.createdAt;
             const rowCreatedAt = parsePostTimestamp({ createdAt: rawTimestamp }) || Date.now();
-            const media = row.media_url || row.image_url || row.imageUrl || undefined;
+            const rawMedia = row.media_url || row.image_url || row.imageUrl || undefined;
+            // Feed media endpoints are returned as backend-relative paths (e.g.
+            // /api/posts/media/:id/content). Resolve them against Render, not
+            // the Vercel frontend origin, so persisted videos keep playing after reload.
+            const media = rawMedia && rawMedia.startsWith('/')
+              ? `${getBackendBaseUrl()}${rawMedia}`
+              : rawMedia;
             const mediaType = String(row.media_type || 'image').toLowerCase();
 
             const norm = normalizePostWithReshare({
@@ -9924,7 +9930,7 @@ export function App() {
       });
       const savedPayload = await postResponse.json().catch(() => ({}));
       if (!postResponse.ok) triggerToast(savedPayload.detail || 'The post could not be saved to the shared feed.');
-      else if (savedPayload.id) setPosts((prev) => prev.map((item) => item.id === newPost.id ? { ...item, id: 'backend-post-' + savedPayload.id, postMedia: savedPayload.media_url || item.postMedia, postMediaType: savedPayload.media_type === 'video' ? 'video' : item.postMediaType } : item));
+      else if (savedPayload.id) setPosts((prev) => prev.map((item) => item.id === newPost.id ? { ...item, id: 'backend-post-' + savedPayload.id, postMedia: savedPayload.media_url ? (savedPayload.media_url.startsWith('/') ? `${getBackendBaseUrl()}${savedPayload.media_url}` : savedPayload.media_url) : item.postMedia, postMediaType: savedPayload.media_type === 'video' ? 'video' : item.postMediaType } : item));
     } catch { triggerToast('The post could not reach the shared feed. Please check your connection.'); }
   };
 
