@@ -28741,9 +28741,12 @@ export function App() {
                   onClick={() => {
                     sound.playClick();
                     if (item.id === 'more') {
+                      setIsScanReaderOpen(false);
+                      setActiveTab('more');
                       setIsMoreViewOpen(true);
                     } else {
                       setIsMoreViewOpen(false);
+                      setIsScanReaderOpen(false);
                       setActiveTab(item.id as 'feed' | 'inspect' | 'metrics' | 'messages');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
