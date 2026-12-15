@@ -5115,28 +5115,6 @@ export function App() {
   const [isTorchOn, setIsTorchOn] = useState<boolean>(false);
   const spatialScanIntervalRef = useRef<number | null>(null);
   const [inspectorFilter, setInspectorFilter] = useState<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'>('normal');
-  const scanFilterBeforeAutoRef = useRef<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'>('normal');
-
-  // Automatically cycle optical views only while a real Inspect request is running.
-  // Restore the operator's preferred view when the request completes or fails.
-  useEffect(() => {
-    if (!isScanning) return;
-    scanFilterBeforeAutoRef.current = inspectorFilter;
-    const scanModes: Array<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'> = [
-      'normal', 'grayscale', 'high_contrast', 'edge_detection'
-    ];
-    let modeIndex = 0;
-    setInspectorFilter(scanModes[modeIndex]);
-    const modeTimer = window.setInterval(() => {
-      modeIndex = (modeIndex + 1) % scanModes.length;
-      setInspectorFilter(scanModes[modeIndex]);
-    }, 1500);
-    return () => {
-      window.clearInterval(modeTimer);
-      setInspectorFilter(scanFilterBeforeAutoRef.current);
-    };
-  }, [isScanning]);
-
   const [cameraFacingMode, setCameraFacingMode] = useState<'environment' | 'user'>('environment');
   const [liveCameraError, setLiveCameraError] = useState<string | null>(null);
   const [preAiObjectResult, setPreAiObjectResult] = useState<PreAiObjectDetectionResult | null>(null);
@@ -10181,7 +10159,7 @@ export function App() {
 
     try {
       const canvas = document.createElement('canvas');
-      const maxDim = 480;
+      const maxDim = 360;
       const w = video.videoWidth;
       const h = video.videoHeight;
       const scale = Math.min(1, maxDim / Math.max(w, h));
@@ -10190,7 +10168,7 @@ export function App() {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const frameBase64 = canvas.toDataURL('image/jpeg', 0.60);
+        const frameBase64 = canvas.toDataURL('image/jpeg', 0.42);
         const payload = {
           frame_base64: frameBase64,
           symptom_notes: (symptomNotesInput || '').trim() || 'Live inspection stream',
@@ -10250,9 +10228,9 @@ export function App() {
             startLiveCameraStream();
           }
 
-          // Low-bandwidth live preview: at most 2 frames per second.
+          // Data-conscious live inspection: one compressed frame every 3 seconds.
           let lastFrameTime = 0;
-          const targetInterval = 1000 / 2;
+          const targetInterval = 3000;
           const frameLoop = (timestamp: number) => {
             if (!wsClientRef.current || wsClientRef.current.readyState !== WebSocket.OPEN) {
               return;
@@ -17858,14 +17836,6 @@ export function App() {
                           boxShadow: 'inset 0 0 28px rgba(14, 165, 233, 0.08), 0 0 22px rgba(14, 165, 233, 0.12)'
                         }}
                       />
-                      <div aria-hidden="true" className="chixus-inspect-analysis-guides">
-                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-a" />
-                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-b" />
-                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-c" />
-                        <span className="chixus-inspect-crosshair chixus-inspect-crosshair-d" />
-                        <span className="chixus-inspect-axis-line chixus-inspect-axis-horizontal" />
-                        <span className="chixus-inspect-axis-line chixus-inspect-axis-vertical" />
-                      </div>
                       <div
                         aria-hidden="true"
                         className="chixus-inspect-scan-beam"
@@ -17900,7 +17870,7 @@ export function App() {
                           </span>
                         </div>
                         <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
-                          Scanning panel surface · {inspectorFilter === 'normal' ? 'Normal' : inspectorFilter === 'grayscale' ? 'Grayscale' : inspectorFilter === 'high_contrast' ? 'High Contrast' : 'Edge Detect'} optical pass
+                          AI analysis running · waiting for live inspection result
                         </div>
                       </div>
                     </div>
