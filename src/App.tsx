@@ -5090,7 +5090,6 @@ export function App() {
   const [selectedCircuitImage, setSelectedCircuitImage] = useState<string | null>(null);
   const [linkedBoard] = useState<BoardDigitalTwin | null>(null);
   const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState(0);
   const [scanResult, setScanResult] = useState<{
     status: 'VERIFIED' | 'DEFECT_FOUND' | 'WARNING';
     label: string;
@@ -17874,7 +17873,8 @@ export function App() {
                         </div>
                       </div>
                     </div>
-                  )}                </div>
+                  )}
+                </div>
 
                 {cameraErrorMsg && (
                   <div
