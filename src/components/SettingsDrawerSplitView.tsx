@@ -1770,7 +1770,8 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
               {/* ============================================================ */}
               {/* SUBPAGE 3: PRIVACY AND SAFETY (CHIXUS AI PERMISSIONS) */}
               {/* ============================================================ */}
-              {activeTab === 'privacy' && ( 
+              {activeTab === 'privacy' && (
+                <> 
                   <div style={{ padding: '18px', borderRadius: '14px', background: darkModeTheme ? '#101d30' : '#eff6ff', border: darkModeTheme ? '1px solid #2563eb66' : '1px solid #bfdbfe' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                       <div><div style={{ fontSize: '13px', fontWeight: 900, color: '#38bdf8' }}>SCAN READER SHARING</div><div style={{ fontSize: '11px', lineHeight: 1.5, marginTop: '5px', color: darkModeTheme ? '#cbd5e1' : '#475569' }}>Allow other technicians to view diagnostic records only when you share a Scan Reader number. You can disable all reader access here at any time.</div></div>
@@ -1884,6 +1885,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                     </div>
                   </div>
                 </div>
+                </>
               )}
 
               {/* ============================================================ */}
