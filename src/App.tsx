@@ -1485,17 +1485,18 @@ function hasValidStoredAuthToken(): boolean {
   purgeFakeTestAccountIfPresent();
   const token = getAuthToken().trim();
 
-  // The production FastAPI backend accepts only signed chx3 sessions.
-  // Older opaque tokens were previously treated as valid forever, which kept
-  // users inside the app after the backend had expired/rejected their session.
-  const match = token.match(/^chx3_(.+)_([a-f0-9]{12})_([0-9]{10})_([a-f0-9]{24})$/i);
+  // The deployed Express backend issues chx_session_<CHIXUS_ID>_<timestamp>
+  // tokens. Accept that exact format so valid backend sessions survive reloads.
+  // The backend validates the token against its registered user record on each
+  // authenticated request; the timestamp is issuance metadata, not an expiry.
+  const match = token.match(/^chx_session_(CHI-[A-Z0-9]{4}-[A-Z]{2,3})_(\d{13})$/i);
   if (!match) {
     if (token) clearAuthToken();
     return false;
   }
 
-  const expiresAtMs = Number(match[3]) * 1000;
-  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+  const issuedAtMs = Number(match[2]);
+  if (!Number.isFinite(issuedAtMs) || issuedAtMs <= 0 || issuedAtMs > Date.now() + 5 * 60 * 1000) {
     clearAuthToken();
     return false;
   }
