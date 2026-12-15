@@ -17385,6 +17385,44 @@ export function App() {
                           transition: 'filter 0.2s ease, transform 0.2s ease'
                         }}
                       />
+                      {coreDiagnostic?.detection_regions?.map((region, index) => (
+                        <div
+                          key={index}
+                          title={`${region.component}: ${region.observation || 'AI-detected region'} (${Math.round(region.confidence * 100)}% confidence)`}
+                          style={{
+                            position: 'absolute',
+                            left: `${region.x * 100}%`,
+                            top: `${region.y * 100}%`,
+                            width: `${region.width * 100}%`,
+                            height: `${region.height * 100}%`,
+                            border: '2px solid rgba(34, 211, 238, 0.95)',
+                            background: 'rgba(8, 145, 178, 0.12)',
+                            boxShadow: '0 0 8px rgba(34, 211, 238, 0.35)',
+                            pointerEvents: 'none',
+                            zIndex: 15,
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <span style={{
+                            position: 'absolute', left: 0, top: '-17px',
+                            maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap', padding: '2px 4px',
+                            color: '#ecfeff', background: 'rgba(8, 47, 73, 0.9)',
+                            fontSize: '9px', fontFamily: 'monospace'
+                          }}>{region.component}</span>
+                        </div>
+                      ))}
+                      {coreDiagnostic?.optical_filter_reason && (
+                        <div style={{
+                          position: 'absolute', left: '8px', right: '8px', bottom: '8px',
+                          zIndex: 18, padding: '5px 7px', borderRadius: '6px',
+                          color: '#e0f2fe', background: 'rgba(2, 12, 27, 0.82)',
+                          fontSize: '9px', fontFamily: 'monospace', pointerEvents: 'none'
+                        }}>
+                          AI filter: {coreDiagnostic.recommended_optical_filter || 'normal'} · {coreDiagnostic.optical_filter_reason}
+                          {coreDiagnostic.needs_additional_optical_pass ? ' · Further optical pass recommended' : ''}
+                        </div>
+                      )}
 
                       {/* Optical Zoom Controls (Floating Top-Left) */}
                       <div
