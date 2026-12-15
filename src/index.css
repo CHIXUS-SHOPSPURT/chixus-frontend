@@ -826,38 +826,3 @@
   .chixus-inspect-overlay-grid { animation: none !important; opacity: .6; }
 }
 
-
-/* Inspect optical analysis guides: visual scan references, not AI fault markers. */
-.chixus-inspect-analysis-guides {
-  position: absolute;
-  inset: 7%;
-  pointer-events: none;
-  border: 1px solid rgba(125, 211, 252, .2);
-  background-image:
-    linear-gradient(rgba(56, 189, 248, .12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, .12) 1px, transparent 1px);
-  background-size: 12.5% 12.5%;
-  animation: chixusInspectGuidePulse 2.8s ease-in-out infinite;
-}
-.chixus-inspect-crosshair {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border-color: rgba(125, 211, 252, .95);
-  border-style: solid;
-  filter: drop-shadow(0 0 5px rgba(56, 189, 248, .75));
-}
-.chixus-inspect-crosshair-a { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
-.chixus-inspect-crosshair-b { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
-.chixus-inspect-crosshair-c { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
-.chixus-inspect-crosshair-d { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
-.chixus-inspect-axis-line { position: absolute; opacity: .45; }
-.chixus-inspect-axis-horizontal { left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(125, 211, 252, .45); }
-.chixus-inspect-axis-vertical { top: 0; bottom: 0; left: 50%; border-left: 1px dashed rgba(125, 211, 252, .45); }
-@keyframes chixusInspectGuidePulse {
-  0%, 100% { opacity: .55; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .chixus-inspect-analysis-guides { animation: none !important; opacity: .8; }
-}
