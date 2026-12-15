@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
-import { ChevronRight, Compass } from 'lucide-react';
+import React from 'react';
+import {
+  Activity,
+  ArrowRight,
+  BrainCircuit,
+  CheckCircle2,
+  Cpu,
+  Globe2,
+  ScanLine,
+  ShieldCheck,
+  Wrench,
+  Zap,
+} from 'lucide-react';
 import heroPcbImage from '../assets/images/chixus_hero_pcb_clean_1794819731664.jpg';
 import { tr } from '../i18n/translations';
 
@@ -11,6 +22,29 @@ interface OnboardingWelcomeScreenProps {
   logoSrc: string;
 }
 
+const capabilities = [
+  {
+    icon: ScanLine,
+    title: 'Visual Fault Inspection',
+    description: 'Start with equipment imagery and a structured visual inspection workflow.',
+  },
+  {
+    icon: BrainCircuit,
+    title: 'AI-Assisted Diagnostics',
+    description: 'Turn inspection evidence into understandable diagnostic guidance.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Safety & Verification',
+    description: 'Keep safety checks and verification at the centre of technical work.',
+  },
+  {
+    icon: Globe2,
+    title: 'Operator Network',
+    description: 'Build connections between technicians, workshops and engineering talent.',
+  },
+];
+
 export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = ({
   onGetStarted,
   onSignIn,
@@ -18,320 +52,176 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
   language = 'English',
   logoSrc,
 }) => {
-  const [imageFailed, setImageFailed] = useState(false);
+  const scrollTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div
       id="chixus-onboarding-welcome"
-      className="fixed inset-0 z-[99999] flex flex-col overflow-y-auto bg-[#080a0f] text-slate-100 selection:bg-slate-300/20 selection:text-white"
+      className="fixed inset-0 z-[99999] overflow-y-auto bg-[#050912] text-slate-100 selection:bg-sky-400/30 selection:text-white"
       style={{ fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif" }}
     >
-      {/* Subtle dark industrial charcoal ambient lighting (zero dominant green / neon clutter) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0"
-        style={{
-          background: `
-            radial-gradient(65% 50% at 72% 38%, rgba(226, 232, 240, 0.055) 0%, transparent 72%),
-            radial-gradient(50% 45% at 18% 82%, rgba(148, 163, 184, 0.04) 0%, transparent 70%),
-            linear-gradient(180deg, #07090d 0%, #0b0e15 55%, #07090e 100%)
-          `,
-        }}
-      />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 opacity-70" style={{
+        background: 'radial-gradient(60% 45% at 76% 24%, rgba(0,128,255,.16), transparent 70%), radial-gradient(45% 40% at 12% 70%, rgba(0,198,255,.08), transparent 70%)'
+      }} />
 
-      {/* Minimal Top Brand Header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-5 pt-5 pb-2 sm:px-8 sm:pt-7">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-slate-300/25 bg-[#11151d] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
-            <img
-              src={logoSrc}
-              alt="CHIXUS"
-              className="h-full w-full object-cover"
-              referrerPolicy="no-referrer"
-            />
+      <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#050912]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
+          <a href="#home" className="flex items-center gap-3" aria-label="CHIXUS home">
+            <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-sky-400/40 bg-slate-950 shadow-[0_0_24px_rgba(0,145,255,.2)]">
+              <img src={logoSrc} alt="CHIXUS" className="h-full w-full object-cover" />
+            </span>
+            <span className="font-bold tracking-[.2em] text-white" style={{ fontFamily: "'Chakra Petch', sans-serif" }}>CHIXUS</span>
+          </a>
+
+          <nav className="hidden items-center gap-8 text-sm text-slate-300 md:flex" aria-label="Main navigation">
+            <button onClick={() => scrollTo('home')} className="transition hover:text-sky-300">Home</button>
+            <button onClick={() => scrollTo('inspect')} className="transition hover:text-sky-300">Inspect</button>
+            <button onClick={() => scrollTo('capabilities')} className="transition hover:text-sky-300">Capabilities</button>
+            <button onClick={() => scrollTo('network')} className="transition hover:text-sky-300">Network</button>
+          </nav>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button type="button" onClick={onSignIn} className="hidden rounded-full border border-white/15 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-sky-400/60 hover:text-white sm:inline-flex">
+              {tr('Sign In', language)}
+            </button>
+            <button type="button" onClick={onGetStarted} className="inline-flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_rgba(0,145,255,.24)] transition hover:bg-sky-400 sm:px-5">
+              {tr('Get Started', language)} <ArrowRight size={16} />
+            </button>
           </div>
-          <span
-            className="text-base font-bold tracking-[0.22em] text-slate-100 sm:text-lg"
-            style={{ fontFamily: "'Chakra Petch', sans-serif" }}
-          >
-            CHIXUS
-          </span>
         </div>
       </header>
 
-      {/* Main Responsive Welcome Stage */}
-      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 pt-3 pb-7 sm:px-8 sm:pt-6 sm:pb-10">
-        <div className="grid w-full grid-cols-1 items-center gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-12">
-          {/* Hero Visual: 3D-Perspective Animated Circuit Board */}
-          <div className="order-1 lg:order-2 lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-slate-300/15 bg-[#0c0f16] shadow-[0_30px_90px_-24px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.14)] sm:rounded-3xl">
-              {/* Machined silver top bevel highlight */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-px bg-gradient-to-r from-transparent via-slate-200/35 to-transparent"
-              />
-
-              {/* Perspective & Depth Aspect Container */}
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0a0d13] sm:aspect-[16/9]">
-                <div className="chixus-pcb-stage relative h-full w-full">
-                  {/* High-Quality Static Circuit-Board Vector Fallback Layer */}
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 1600 900"
-                    preserveAspectRatio="xMidYMid slice"
-                    className="absolute inset-0 h-full w-full"
-                  >
-                    <defs>
-                      <linearGradient id="pcbFallbackSubstrate" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#141821" />
-                        <stop offset="50%" stopColor="#0e1118" />
-                        <stop offset="100%" stopColor="#090b10" />
-                      </linearGradient>
-                      <linearGradient id="pcbFallbackSilicon" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#262b36" />
-                        <stop offset="100%" stopColor="#14171f" />
-                      </linearGradient>
-                    </defs>
-                    <rect width="1600" height="900" fill="url(#pcbFallbackSubstrate)" />
-                    <g stroke="rgba(148, 163, 184, 0.22)" strokeWidth="2.5" fill="none">
-                      <path d="M 160 220 L 420 365 L 555 415" />
-                      <path d="M 225 505 L 385 590 L 535 510 L 650 560" />
-                      <path d="M 780 570 L 725 620 L 825 685 L 1015 805" />
-                      <path d="M 850 550 L 920 595 L 918 632 L 1165 795" />
-                      <path d="M 935 500 L 1005 545 L 1055 535 L 1320 705" />
-                      <path d="M 950 325 L 1065 260 L 1220 175" />
-                    </g>
-                    <polygon
-                      points="780,275 1065,390 820,555 535,435"
-                      fill="url(#pcbFallbackSilicon)"
-                      stroke="rgba(203, 213, 225, 0.35)"
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {/* Macro Dark Graphite & Brushed Silver Hardware PCB Photograph */}
-                  {!imageFailed && (
-                    <img
-                      src={heroPcbImage}
-                      alt="Precision dark metallic printed circuit board under technical inspection"
-                      onError={() => setImageFailed(true)}
-                      className="relative z-10 h-full w-full object-cover object-center contrast-[1.03] brightness-[0.95]"
-                      draggable={false}
-                    />
-                  )}
-
-                  {/* Precision-Aligned Conductive Trace Illumination, Signal Pulses & Detection Reticles */}
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 1600 900"
-                    preserveAspectRatio="xMidYMid slice"
-                    className="pointer-events-none absolute inset-0 z-20 h-full w-full"
-                  >
-                    <defs>
-                      <filter id="coolWhiteBloom" x="-20%" y="-20%" width="140%" height="140%">
-                        <feGaussianBlur stdDeviation="3.2" result="blur" />
-                        <feMerge>
-                          <feMergeNode in="blur" />
-                          <feMergeNode in="SourceGraphic" />
-                        </feMerge>
-                      </filter>
-                      <linearGradient id="traceCoolSilver" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="rgba(226, 232, 240, 0.25)" />
-                        <stop offset="50%" stopColor="rgba(248, 250, 252, 0.92)" />
-                        <stop offset="100%" stopColor="rgba(203, 213, 225, 0.3)" />
-                      </linearGradient>
-                    </defs>
-
-                    <g
-                      className="chixus-trace-zone-1"
-                      fill="none"
-                      stroke="url(#traceCoolSilver)"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      filter="url(#coolWhiteBloom)"
-                    >
-                      <path d="M 155 215 L 415 358 L 548 418" strokeWidth="2.4" />
-                      <path d="M 295 420 L 420 486 L 568 442" strokeWidth="2.6" />
-                      <path d="M 225 508 L 372 592 L 538 512 L 642 562" strokeWidth="2.4" />
-                    </g>
-
-                    <g
-                      className="chixus-trace-zone-2"
-                      fill="none"
-                      stroke="url(#traceCoolSilver)"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      filter="url(#coolWhiteBloom)"
-                    >
-                      <path d="M 548 442 L 818 568 L 1058 402" strokeWidth="2.8" />
-                      <path d="M 780 575 L 725 625 L 822 686 L 1018 808" strokeWidth="2.6" />
-                      <path d="M 848 556 L 912 600 L 912 632 L 1172 798" strokeWidth="2.6" />
-                    </g>
-
-                    <g
-                      className="chixus-trace-zone-3"
-                      fill="none"
-                      stroke="url(#traceCoolSilver)"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      filter="url(#coolWhiteBloom)"
-                    >
-                      <path d="M 942 325 L 1058 260 L 1205 178" strokeWidth="2.4" />
-                      <path d="M 928 506 L 992 548 L 1046 538 L 1335 718" strokeWidth="2.6" />
-                      <path d="M 1032 454 L 1140 520 L 1245 480" strokeWidth="2.2" />
-                    </g>
-
-                    <g
-                      fill="none"
-                      stroke="#f8fafc"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      filter="url(#coolWhiteBloom)"
-                    >
-                      <path
-                        className="chixus-signal-pulse"
-                        d="M 225 508 L 372 592 L 538 512 L 642 562"
-                      />
-                      <path
-                        className="chixus-signal-pulse"
-                        d="M 780 575 L 725 625 L 822 686 L 1018 808"
-                      />
-                      <path
-                        className="chixus-signal-pulse-delayed"
-                        d="M 848 556 L 912 600 L 912 632 L 1172 798"
-                      />
-                      <path
-                        className="chixus-signal-pulse-delayed"
-                        d="M 928 506 L 992 548 L 1046 538 L 1335 718"
-                      />
-                    </g>
-
-                    <g className="chixus-reticle-a" stroke="#f1f5f9" strokeWidth="2" fill="none">
-                      <path d="M 272 414 L 272 398 L 288 398" />
-                      <path d="M 314 398 L 330 398 L 330 414" />
-                      <path d="M 330 436 L 330 452 L 314 452" />
-                      <path d="M 288 452 L 272 452 L 272 436" />
-                      <circle cx="301" cy="425" r="3.5" fill="#f8fafc" stroke="none" />
-                    </g>
-
-                    <g className="chixus-reticle-b" stroke="#f8fafc" strokeWidth="2" fill="none">
-                      <path d="M 786 544 L 786 526 L 804 526" />
-                      <path d="M 836 526 L 854 526 L 854 544" />
-                      <path d="M 854 576 L 854 594 L 836 594" />
-                      <path d="M 804 594 L 786 594 L 786 576" />
-                      <circle cx="820" cy="560" r="4" fill="#ffffff" stroke="none" />
-                    </g>
-
-                    <g className="chixus-reticle-c" stroke="#f1f5f9" strokeWidth="2" fill="none">
-                      <path d="M 1054 454 L 1054 438 L 1070 438" />
-                      <path d="M 1098 438 L 1114 438 L 1114 454" />
-                      <path d="M 1114 480 L 1114 496 L 1098 496" />
-                      <path d="M 1070 496 L 1054 496 L 1054 480" />
-                      <circle cx="1084" cy="467" r="3.5" fill="#f8fafc" stroke="none" />
-                    </g>
-                  </svg>
-
-                  {/* Thin Silver / Cool-White Optical Scanning Beam */}
-                  <div
-                    aria-hidden="true"
-                    className="chixus-pcb-scan-beam pointer-events-none absolute -top-[8%] left-0 z-30 h-[116%] w-[20%]"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, rgba(248, 250, 252, 0) 0%, rgba(226, 232, 240, 0.06) 64%, rgba(241, 245, 249, 0.24) 94%, rgba(255, 255, 255, 0.78) 99%, rgba(255, 255, 255, 0) 100%)',
-                    }}
-                  >
-                    <div
-                      className="absolute inset-y-0 right-0 w-[2px]"
-                      style={{
-                        background:
-                          'linear-gradient(180deg, transparent 4%, rgba(248, 250, 252, 0.92) 25%, #ffffff 50%, rgba(248, 250, 252, 0.92) 75%, transparent 96%)',
-                        boxShadow: '0 0 18px 2px rgba(248, 250, 252, 0.45)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Subtle Studio Vignette Framing */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-30"
-                  style={{
-                    background:
-                      'radial-gradient(100% 95% at 50% 50%, transparent 56%, rgba(8, 10, 15, 0.78) 100%)',
-                  }}
-                />
-              </div>
+      <main id="home" className="relative mx-auto max-w-7xl px-5 sm:px-8">
+        <section className="grid min-h-[680px] items-center gap-12 py-14 lg:grid-cols-2 lg:py-20">
+          <div className="relative z-10">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/[0.08] px-4 py-2 text-[11px] font-bold uppercase tracking-[.17em] text-sky-300">
+              <span className="h-2 w-2 rounded-full bg-sky-400 shadow-[0_0_12px_#38bdf8]" />
+              Engineering diagnostics platform
             </div>
-          </div>
-
-          {/* Welcome Headline, Value Proposition & Actions */}
-          <div className="order-2 flex flex-col items-start text-left lg:order-1 lg:col-span-5">
-            <p className="mb-3 text-[11px] font-semibold tracking-[0.22em] text-slate-400 uppercase">
-              {tr('Technical Inspection System', language)}
-            </p>
-
-            <h1
-              className="font-bold tracking-[-0.025em] text-slate-50"
-              style={{
-                fontSize: 'clamp(2.05rem, 3.8vw, 3.35rem)',
-                lineHeight: 1.08,
-              }}
-            >
-              {tr('Understand.', language)}
-              <br />
-              {tr('Diagnose. Resolve.', language)}
+            <h1 className="max-w-2xl text-5xl font-extrabold leading-[1.02] tracking-[-.055em] text-white sm:text-6xl xl:text-7xl" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+              Understand.<br />Diagnose.<span className="bg-gradient-to-r from-sky-300 via-blue-400 to-cyan-300 bg-clip-text text-transparent"> Resolve.</span>
             </h1>
-
-            <p className="mt-4 max-w-[44ch] text-[15px] leading-[1.6] text-slate-400 sm:mt-5 sm:text-base">
-              {tr(
-                'Capture live equipment imagery, isolate root faults with precision AI, and seal verified industrial records onto your node.',
-                language
-              )}
+            <p className="mt-7 max-w-xl text-base leading-8 text-slate-300 sm:text-lg">
+              Capture equipment imagery, investigate possible faults with AI-assisted diagnostics, and give technical teams clearer paths from inspection to resolution.
             </p>
-
-            {/* Primary & Secondary Actions */}
-            <div className="mt-7 flex w-full flex-col gap-3 sm:mt-8 sm:w-auto sm:flex-row sm:items-center">
-              <button
-                type="button"
-                id="onboarding-get-started-btn"
-                onClick={onGetStarted}
-                className="silver-metallic-button flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-7 text-sm font-bold tracking-wide text-[#080a0f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-200 sm:w-auto"
-              >
-                <span>{tr('Get Started', language)}</span>
-                <ChevronRight className="h-4 w-4 text-[#080a0f]" />
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <button type="button" onClick={onGetStarted} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-7 text-sm font-extrabold text-white shadow-[0_12px_40px_rgba(0,115,255,.25)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_48px_rgba(0,145,255,.35)]">
+                {tr('Get Started', language)} <ArrowRight size={18} />
               </button>
-
-              <button
-                type="button"
-                id="onboarding-sign-in-btn"
-                onClick={onSignIn}
-                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-xl border border-slate-300/20 bg-[#12161f] px-7 text-sm font-semibold tracking-wide text-slate-200 transition-colors hover:border-slate-300/40 hover:bg-[#171c27] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-300 sm:w-auto"
-              >
-                <span>{tr('Sign In', language)}</span>
+              <button type="button" onClick={onSignIn} className="inline-flex min-h-14 items-center justify-center rounded-xl border border-white/15 bg-white/[0.035] px-7 text-sm font-bold text-slate-100 transition hover:border-sky-400/50 hover:bg-sky-400/[0.06] sm:hidden">
+                {tr('Sign In', language)}
               </button>
-            </div>
-
-            {onExploreGuest && (
-              <div className="mt-4 flex flex-col items-start gap-1">
-                <button
-                  type="button"
-                  id="onboarding-explore-chixus-btn"
-                  onClick={onExploreGuest}
-                  className="group inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300/20 bg-gradient-to-b from-slate-200/12 via-slate-300/5 to-transparent px-4 py-2 text-xs font-semibold tracking-wide text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_14px_rgba(0,0,0,0.45)] backdrop-blur-md transition-all hover:border-slate-200/35 hover:from-slate-200/18 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-300"
-                >
-                  <Compass className="h-3.5 w-3.5 text-sky-300 transition-transform group-hover:rotate-12" />
-                  <span>{tr('Explore CHIXUS', language)}</span>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-200" />
+              {onExploreGuest && (
+                <button type="button" onClick={onExploreGuest} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-white/15 px-6 text-sm font-semibold text-slate-300 transition hover:border-sky-400/50 hover:text-white">
+                  Explore CHIXUS <ArrowRight size={16} />
                 </button>
-                <span className="pl-1 text-[11px] text-slate-400/90">
-                  {tr('Continue without creating an account.', language)}
-                </span>
-              </div>
-            )}
+              )}
+            </div>
+            {onExploreGuest && <p className="mt-3 text-xs text-slate-500">Continue without creating an account.</p>}
+            <div className="mt-12 flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-white/[0.08] pt-6 text-xs font-medium text-slate-400">
+              <span className="inline-flex items-center gap-2"><Zap size={15} className="text-sky-400" /> AI-assisted inspection</span>
+              <span className="inline-flex items-center gap-2"><ShieldCheck size={15} className="text-sky-400" /> Safety-aware workflows</span>
+              <span className="inline-flex items-center gap-2"><Activity size={15} className="text-sky-400" /> Built for technical work</span>
+            </div>
           </div>
-        </div>
+
+          <div id="inspect" className="relative scroll-mt-28">
+            <div aria-hidden="true" className="absolute -inset-8 rounded-[3rem] bg-sky-500/10 blur-3xl" />
+            <div className="relative overflow-hidden rounded-[1.7rem] border border-sky-400/30 bg-[#071321] p-2 shadow-[0_30px_100px_rgba(0,0,0,.65),0_0_55px_rgba(0,128,255,.13)]">
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
+                <div className="flex items-center gap-2 text-sm font-bold text-white"><ScanLine size={17} className="text-sky-300" /> CHIXUS Inspect</div>
+                <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-300" /> Visual demo</span>
+              </div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#09101b] sm:aspect-[16/11]">
+                <img src={heroPcbImage} alt="Circuit board shown in a visual inspection demonstration" className="h-full w-full object-cover brightness-[.78] contrast-[1.12]" draggable={false} />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06101d]/85 via-transparent to-[#06101d]/20" />
+                <div className="pointer-events-none absolute inset-0 matrix-grid-bg opacity-40" />
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 chixus-pcb-scan-beam opacity-90" style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(56,189,248,.04) 70%, rgba(56,189,248,.95) 100%)', height: '3px', top: '50%', boxShadow: '0 0 22px 5px rgba(14,165,233,.55)' }} />
+                <div className="pointer-events-none absolute inset-5 rounded-lg border border-sky-300/25">
+                  <span className="absolute -left-px -top-px h-7 w-7 border-l-2 border-t-2 border-sky-300" />
+                  <span className="absolute -right-px -top-px h-7 w-7 border-r-2 border-t-2 border-sky-300" />
+                  <span className="absolute -bottom-px -left-px h-7 w-7 border-b-2 border-l-2 border-sky-300" />
+                  <span className="absolute -bottom-px -right-px h-7 w-7 border-b-2 border-r-2 border-sky-300" />
+                </div>
+                <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+                  <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-sky-300">Inspection sequence</p><p className="mt-1 text-sm font-semibold text-white sm:text-base">Visual analysis in progress</p></div>
+                  <div className="rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-right backdrop-blur"><p className="font-mono text-[10px] text-slate-400">MODE</p><p className="text-xs font-bold text-white">DEMO</p></div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 px-3 py-4 sm:px-5">
+                {['Image capture', 'Visual review', 'Diagnostic guidance'].map((label, index) => (
+                  <div key={label} className="flex items-center gap-2 text-[10px] font-semibold text-slate-300 sm:text-xs">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-400/30 bg-sky-400/10 text-sky-300">{index + 1}</span>{label}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="mt-3 text-center text-[10px] text-slate-500">Illustrative interface animation — not a live inspection result.</p>
+          </div>
+        </section>
+
+        <section id="capabilities" className="scroll-mt-28 border-t border-white/[0.08] py-20">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-xs font-bold uppercase tracking-[.22em] text-sky-300">One connected workflow</p>
+            <h2 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Technical work, with greater clarity.</h2>
+            <p className="mt-4 text-sm leading-7 text-slate-400 sm:text-base">CHIXUS brings visual inspection, diagnostic support, safety-conscious processes and operator collaboration into one engineering-focused platform.</p>
+          </div>
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {capabilities.map(({ icon: Icon, title, description }) => (
+              <article key={title} className="group rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.055] to-white/[0.015] p-6 transition duration-300 hover:-translate-y-1 hover:border-sky-400/35 hover:shadow-[0_18px_50px_rgba(0,100,220,.10)]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/10 text-sky-300 transition group-hover:bg-sky-400/15"><Icon size={23} /></div>
+                <h3 className="mt-6 text-base font-bold text-white">{title}</h3>
+                <p className="mt-3 text-sm leading-6 text-slate-400">{description}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="grid items-center gap-10 border-t border-white/[0.08] py-20 lg:grid-cols-2">
+          <div className="relative overflow-hidden rounded-3xl border border-sky-400/15 bg-[#081321] p-5 sm:p-8">
+            <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sky-500/10 blur-3xl" />
+            <div className="relative grid grid-cols-2 gap-3">
+              <div className="col-span-2 rounded-2xl border border-white/10 bg-black/25 p-5">
+                <div className="flex items-center justify-between"><span className="text-xs font-bold uppercase tracking-widest text-slate-400">CHIXUS platform</span><Cpu size={20} className="text-sky-300" /></div>
+                <p className="mt-5 text-2xl font-bold text-white sm:text-3xl">From image to insight.</p>
+                <p className="mt-2 text-sm text-slate-400">A clearer process for investigating equipment issues.</p>
+                <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-2/3 rounded-full bg-gradient-to-r from-sky-500 to-cyan-300" /></div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-black/25 p-4"><ScanLine className="text-sky-300" size={22} /><p className="mt-3 text-sm font-bold text-white">Inspect</p><p className="mt-1 text-xs leading-5 text-slate-500">Capture and examine evidence.</p></div>
+              <div className="rounded-2xl border border-white/10 bg-black/25 p-4"><Wrench className="text-sky-300" size={22} /><p className="mt-3 text-sm font-bold text-white">Resolve</p><p className="mt-1 text-xs leading-5 text-slate-500">Use guided technical next steps.</p></div>
+            </div>
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.22em] text-sky-300">Designed around technical teams</p>
+            <h2 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Built for the people who keep systems working.</h2>
+            <p className="mt-5 text-sm leading-7 text-slate-400 sm:text-base">From electronics and electrical systems to mechanical equipment and robotics, CHIXUS is being developed to support technicians, workshops and engineering learners as they inspect, understand and resolve technical problems.</p>
+            <ul className="mt-7 space-y-3 text-sm text-slate-300">
+              {['Visual-first inspection workflows', 'AI-assisted technical explanations', 'Safety-aware guidance and verification', 'A growing network for technical collaboration'].map(item => <li key={item} className="flex items-start gap-3"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-sky-400" />{item}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        <section id="network" className="scroll-mt-28 pb-16 pt-4">
+          <div className="relative overflow-hidden rounded-3xl border border-sky-400/30 bg-gradient-to-r from-[#08264a] via-[#071a34] to-[#07101e] px-6 py-10 sm:px-10 lg:px-14">
+            <div aria-hidden="true" className="absolute -right-10 -top-24 h-72 w-72 rounded-full border border-sky-300/10" />
+            <div aria-hidden="true" className="absolute -right-2 -top-16 h-56 w-56 rounded-full border border-sky-300/10" />
+            <div className="relative flex flex-col items-start justify-between gap-7 md:flex-row md:items-center">
+              <div><p className="text-xs font-bold uppercase tracking-[.2em] text-sky-300">Connect. Learn. Build.</p><h2 className="mt-3 text-2xl font-bold text-white sm:text-3xl">Be part of the CHIXUS Network.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">Connect with a platform being built for technicians, workshops and engineering innovators.</p></div>
+              <button type="button" onClick={onGetStarted} className="inline-flex min-h-12 shrink-0 items-center gap-3 rounded-xl bg-sky-500 px-6 text-sm font-extrabold text-white transition hover:bg-sky-400">Get Started <ArrowRight size={17} /></button>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <footer className="border-t border-white/[0.08]">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-7 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <span className="font-bold tracking-[.18em] text-slate-300">CHIXUS</span>
+          <span>Understand. Diagnose. Resolve.</span>
+          <span>Engineering diagnostics platform</span>
+        </div>
+      </footer>
     </div>
   );
 };
