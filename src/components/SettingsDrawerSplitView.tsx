@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import packageInfo from '../../package.json';
 import {
   X,
   ArrowLeft,
@@ -2394,7 +2395,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: darkModeTheme ? '1px solid #1c2230' : '1px solid #e2e8f0' }}>
                         <span style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>Platform Edition</span>
-                        <span style={{ fontSize: '11.5px', fontWeight: 'bold', fontFamily: 'monospace' }}>CHIXUS Grid Core v1.23.4</span>
+                        <span style={{ fontSize: '11.5px', fontWeight: 'bold', fontFamily: 'monospace' }}>CHIXUS Grid Core v{packageInfo.version}</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: darkModeTheme ? '1px solid #1c2230' : '1px solid #e2e8f0' }}>
                         <span style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>Inspection Standard</span>
@@ -2409,6 +2410,35 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
                         <span style={{ fontSize: '11.5px', fontWeight: 'bold', fontFamily: 'monospace' }}>{totalChatMessagesCount} cached messages</span>
                       </div>
                     </div>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '18px',
+                      borderRadius: '12px',
+                      background: darkModeTheme ? '#121622' : '#f8fafc',
+                      border: darkModeTheme ? '1px solid #252b3d' : '1px solid #e2e8f0'
+                    }}
+                  >
+                    <div style={{ fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8', marginBottom: '10px' }}>
+                      RELEASE NOTES · v{packageInfo.version}
+                    </div>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: darkModeTheme ? '#e2e8f0' : '#0f172a', marginBottom: '6px' }}>
+                      Bug fixes
+                    </div>
+                    <ul style={{ margin: '0 0 12px', paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px', color: darkModeTheme ? '#94a3b8' : '#475569', fontSize: '11px', lineHeight: 1.6 }}>
+                      <li>Fixed Qorvex's typing state blocking messages to other contacts while an AI response is being generated.</li>
+                      <li>Improved Inspect error handling so API and availability errors are preserved instead of being hidden by generic fallback responses.</li>
+                      <li>Corrected inconclusive Inspect scans so they are not saved or counted as confirmed fault detections.</li>
+                    </ul>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: darkModeTheme ? '#e2e8f0' : '#0f172a', marginBottom: '6px' }}>
+                      Inspection and performance improvements
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px', color: darkModeTheme ? '#94a3b8' : '#475569', fontSize: '11px', lineHeight: 1.6 }}>
+                      <li>Reduced live camera-stream data usage by lowering frame frequency, image dimensions, and JPEG quality.</li>
+                      <li>Removed automatic timer-based optical-filter cycling; live filter changes now depend on received AI recommendations.</li>
+                      <li>Added AI-recommended optical filters, confidence-qualified detection regions, and an additional-optical-pass recommendation to the live Inspect response.</li>
+                    </ul>
                   </div>
 
                   {onClearAllMessagesPrompt && (
