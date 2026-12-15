@@ -10388,7 +10388,6 @@ export function App() {
     setInspectScanMessage('Preparing image and running inspection.');
     setRepairUnlocked(false);
     setIsScanning(true);
-    setScanProgress(20);
     const frameToScan = overrideBase64 || selectedCircuitImage;
 
     if (!frameToScan) {
@@ -10402,10 +10401,6 @@ export function App() {
       // Clear local heuristic output; wait for the authenticated Gemini result.
       setPreAiObjectResult(null);
     }
-
-    const progressInterval = setInterval(() => {
-      setScanProgress((prev) => (prev < 90 ? prev + 15 : prev));
-    }, 180);
 
     try {
       const formData = new FormData();
@@ -10462,8 +10457,6 @@ export function App() {
         body: formData
       });
 
-      clearInterval(progressInterval);
-      setScanProgress(100);
       setIsScanning(false);
 
       if (res.ok) {
@@ -10546,7 +10539,6 @@ export function App() {
         triggerToast('⚠️ Inspection scan request failed.');
       }
     } catch (error) {
-      clearInterval(progressInterval);
       setIsScanning(false);
       setInspectScanMessage('CHIXUS could not reach the live inspection service. No diagnosis was made. Check your connection and try the scan again.');
       triggerToast('⚠️ Unable to connect to inspection endpoint');
@@ -17815,61 +17807,74 @@ export function App() {
                     </div>
                   )}
 
-                  {/* Scanning Animation with Smooth Pulsing & Glow Progress Bar (260ms/step) */}
+                  {/* Live visual scan overlay — the real request continues independently. */}
                   {isScanning && (
                     <div
+                      id="inspect-live-scan-overlay"
+                      aria-live="polite"
                       style={{
                         position: 'absolute',
                         inset: 0,
-                        background: 'rgba(6, 10, 18, 0.85)',
-                        backdropFilter: 'blur(4px)',
+                        background: 'rgba(3, 10, 20, 0.16)',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '12px',
-                        padding: '20px',
-                        zIndex: 35
+                        justifyContent: 'flex-end',
+                        padding: '18px',
+                        zIndex: 35,
+                        overflow: 'hidden',
+                        pointerEvents: 'none'
                       }}
                     >
-                      <RefreshCw style={{ width: '28px', height: '28px', color: '#38bdf8', animation: 'spin 1s linear infinite', filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.8))' }} />
-                      <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#38bdf8', fontWeight: 'bold', textAlign: 'center', textShadow: '0 0 10px rgba(56, 189, 248, 0.6)' }}>
-                        Running Vision Core Pre-Check &amp; Diagnostic Scan... {scanProgress}%
-                      </span>
-                      {/* Smooth Pulsing & Glowing Scan Progress Bar */}
                       <div
-                        id="inspect-scan-progress-bar-track"
+                        aria-hidden="true"
                         style={{
-                          width: '86%',
-                          maxWidth: '300px',
-                          height: '10px',
-                          borderRadius: '999px',
-                          background: 'rgba(15, 23, 42, 0.95)',
-                          border: '1px solid rgba(56, 189, 248, 0.55)',
-                          boxShadow: '0 0 18px rgba(56, 189, 248, 0.4), inset 0 1px 3px rgba(0, 0, 0, 0.8)',
-                          overflow: 'hidden',
-                          padding: '1px'
+                          position: 'absolute',
+                          inset: '5%',
+                          border: '1px solid rgba(56, 189, 248, 0.34)',
+                          borderRadius: '12px',
+                          boxShadow: 'inset 0 0 28px rgba(14, 165, 233, 0.08), 0 0 22px rgba(14, 165, 233, 0.12)'
+                        }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="chixus-inspect-scan-beam"
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: '3px',
+                          background: 'linear-gradient(90deg, transparent, rgba(125, 211, 252, .95), #fff, rgba(56, 189, 248, .95), transparent)',
+                          boxShadow: '0 0 16px 4px rgba(56, 189, 248, .55), 0 0 42px 8px rgba(14, 165, 233, .24)'
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: 'relative',
+                          width: '100%',
+                          maxWidth: '340px',
+                          border: '1px solid rgba(56, 189, 248, .32)',
+                          borderRadius: '12px',
+                          background: 'rgba(3, 12, 25, .82)',
+                          backdropFilter: 'blur(10px)',
+                          padding: '12px 16px',
+                          textAlign: 'center',
+                          boxShadow: '0 12px 35px rgba(0,0,0,.35)'
                         }}
                       >
-                        <div
-                          id="inspect-scan-progress-bar-fill"
-                          style={{
-                            width: `${Math.min(100, Math.max(8, scanProgress))}%`,
-                            height: '100%',
-                            borderRadius: '999px',
-                            background: 'linear-gradient(90deg, #0284c7 0%, #38bdf8 50%, #10b981 100%)',
-                            boxShadow: '0 0 16px rgba(56, 189, 248, 0.95), 0 0 28px rgba(16, 185, 129, 0.75)',
-                            transition: 'width 240ms cubic-bezier(0.4, 0, 0.2, 1)',
-                            animation: 'pulse 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite'
-                          }}
-                        />
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '9px' }}>
+                          <span className="chixus-inspect-status-pulse" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#38bdf8', boxShadow: '0 0 12px #38bdf8' }} />
+                          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#bae6fd', fontWeight: 800, letterSpacing: '1.2px' }}>
+                            CHIXUS OPTICAL SCAN ACTIVE
+                          </span>
+                        </div>
+                        <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
+                          Examining board imagery · Awaiting diagnostic response
+                        </div>
                       </div>
-                      <span style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#34d399', letterSpacing: '0.4px' }}>
-                        ⚡ 260ms/Step Optical Joint &amp; Trace Verification Active
-                      </span>
                     </div>
-                  )}
-                </div>
+                  )}                </div>
 
                 {cameraErrorMsg && (
                   <div
