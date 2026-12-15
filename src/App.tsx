@@ -71,6 +71,7 @@ import {
 import SettingsDrawerSplitView from './components/SettingsDrawerSplitView';
 import HelpCenterDrawerSplitView from './components/HelpCenterDrawerSplitView';
 import InspectLabPanel from './components/InspectLabPanel';
+import ScanReaderPanel from './components/ScanReaderPanel';
 import NetworkStatusIcon from './components/NetworkStatusIcon';
 import { OnboardingWelcomeScreen } from './components/OnboardingWelcomeScreen';
 import { ChixusLoadingSplash, type NetworkSyncResult } from './components/ChixusLoadingSplash';
@@ -2182,6 +2183,7 @@ export function App() {
     return 'feed';
   });
   const [isMoreViewOpen, setIsMoreViewOpen] = useState(false);
+  const [isScanReaderOpen, setIsScanReaderOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -15960,7 +15962,9 @@ export function App() {
 
           {/* Main Tab Content Display */}
           <main className="flex-1 w-full max-w-4xl mx-auto px-3 py-3 pb-24 lg:px-4 xl:px-6 lg:py-5 lg:pb-5 box-border">
-            {isMoreViewOpen && (
+            {isScanReaderOpen ? (
+              <ScanReaderPanel scans={scanLogs} darkModeTheme={darkModeTheme} onBack={() => setIsScanReaderOpen(false)} />
+            ) : isMoreViewOpen && (
               <section
                 id="chixus-more-view"
                 className={`mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-3xl border p-5 sm:p-7 shadow-2xl ${
@@ -15984,6 +15988,15 @@ export function App() {
                   }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
                     <User className="h-7 w-7 shrink-0 text-sky-400" />
                     <span className="flex-1 text-base font-semibold">Account &amp; Profile</span>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
+                  </button>
+                  <button type="button" id="more-scan-reader-btn" onClick={() => {
+                    sound.playClick();
+                    if (!requireAuthForAction(activeTab, 'scan_reader')) return;
+                    setIsScanReaderOpen(true);
+                  }} className={'flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ' + (darkModeTheme ? 'border-sky-500/40 bg-sky-500/10 text-slate-100 hover:border-sky-400' : 'border-sky-200 bg-sky-50 text-slate-900 hover:border-sky-500')}>
+                    <Activity className="h-7 w-7 shrink-0 text-sky-400" />
+                    <span className="flex-1"><span className="block text-base font-semibold">Scan Reader</span><span className="mt-1 block text-xs opacity-60">Search and share diagnostic records</span></span>
                     <ChevronRight className="h-5 w-5 text-slate-400" />
                   </button>
                   <button type="button" id="more-settings-btn" onClick={() => {
