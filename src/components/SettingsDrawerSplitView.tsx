@@ -1771,12 +1771,30 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
               {/* SUBPAGE 3: PRIVACY AND SAFETY (CHIXUS AI PERMISSIONS) */}
               {/* ============================================================ */}
               {activeTab === 'privacy' && (
-                <> 
+                <>
                   <div style={{ padding: '18px', borderRadius: '14px', background: darkModeTheme ? '#101d30' : '#eff6ff', border: darkModeTheme ? '1px solid #2563eb66' : '1px solid #bfdbfe' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                      <div><div style={{ fontSize: '13px', fontWeight: 900, color: '#38bdf8' }}>SCAN READER SHARING</div><div style={{ fontSize: '11px', lineHeight: 1.5, marginTop: '5px', color: darkModeTheme ? '#cbd5e1' : '#475569' }}>Allow other technicians to view diagnostic records only when you share a Scan Reader number. You can disable all reader access here at any time.</div></div>
-                      <button type="button" disabled={scanReaderSettingBusy} onClick={() => updateScanReaderSharing(!scanReaderSharingEnabled)} style={{ flexShrink: 0, borderRadius: '999px', padding: '9px 14px', fontSize: '11px', fontWeight: 800, color: '#fff', background: scanReaderSharingEnabled ? '#059669' : '#475569', opacity: scanReaderSettingBusy ? 0.6 : 1 }}>{scanReaderSettingBusy ? 'Saving…' : scanReaderSharingEnabled ? 'Disable sharing' : 'Enable sharing'}</button>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 900, color: '#38bdf8' }}>SCAN READER SHARING</span>
+                          <span style={{ fontSize: '10px', fontWeight: 800, fontFamily: 'monospace', padding: '3px 7px', borderRadius: '5px', color: scanReaderSharingEnabled ? '#34d399' : '#94a3b8', background: scanReaderSharingEnabled ? 'rgba(16,185,129,0.13)' : 'rgba(100,116,139,0.16)' }}>{scanReaderSharingEnabled ? 'ON' : 'OFF'}</span>
+                        </div>
+                        <div style={{ fontSize: '11px', lineHeight: 1.5, marginTop: '5px', color: darkModeTheme ? '#cbd5e1' : '#475569' }}>Allow other technicians to view diagnostic records only when you share a Scan Reader number. You can turn this off at any time.</div>
+                      </div>
+                      <button
+                        type="button"
+                        id="scan-reader-sharing-toggle"
+                        role="switch"
+                        aria-checked={scanReaderSharingEnabled}
+                        aria-label="Scan Reader sharing"
+                        disabled={scanReaderSettingBusy}
+                        onClick={() => updateScanReaderSharing(!scanReaderSharingEnabled)}
+                        style={{ position: 'relative', width: '48px', height: '26px', borderRadius: '999px', background: scanReaderSharingEnabled ? '#0284c7' : '#475569', border: 'none', cursor: scanReaderSettingBusy ? 'wait' : 'pointer', transition: 'background 0.2s ease', padding: '2px', flexShrink: 0, opacity: scanReaderSettingBusy ? 0.6 : 1 }}
+                      >
+                        <span style={{ display: 'block', width: '22px', height: '22px', borderRadius: '50%', background: '#ffffff', transform: scanReaderSharingEnabled ? 'translateX(22px)' : 'translateX(0)', transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' }} />
+                      </button>
                     </div>
+                    {scanReaderSettingBusy && <div role="status" style={{ marginTop: '10px', fontSize: '11px', color: darkModeTheme ? '#7dd3fc' : '#0369a1' }}>Saving setting…</div>}
                     {scanReaderSettingMessage && <div role="status" style={{ marginTop: '10px', fontSize: '11px', color: darkModeTheme ? '#7dd3fc' : '#0369a1' }}>{scanReaderSettingMessage}</div>}
                   </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
