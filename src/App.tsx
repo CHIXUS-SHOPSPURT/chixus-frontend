@@ -1816,7 +1816,10 @@ export function App() {
       }
     };
     void checkRelease();
-    const timer = window.setInterval(checkRelease, 60000);
+    // Release checks are infrequent; run immediately on foregrounding rather than polling every minute.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') checkRelease();
+    }, 6 * 60 * 60 * 1000);
     const onVisible = () => { if (document.visibilityState === 'visible') void checkRelease(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -9087,7 +9090,10 @@ export function App() {
     };
 
     syncConnectionAndNotificationEvents();
-    const intervalId = window.setInterval(syncConnectionAndNotificationEvents, 2000);
+    // Low-frequency fallback: avoid repeatedly downloading the full connection directory.
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') syncConnectionAndNotificationEvents();
+    }, 60000);
     const onStorageSync = (ev: StorageEvent) => {
       if (
         !ev.key ||
