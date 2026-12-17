@@ -15,7 +15,7 @@ export default function ScanReaderPanel({scans,darkModeTheme,onBack}:Props){
   // Register only the record metadata and diagnostic report. Never upload a full base64 photo
   // just to generate a permanent reader number; that can create very large requests and fail on mobile networks.
   const rawImage=typeof scan.image_url==='string'?scan.image_url:(typeof scan.image==='string'?scan.image:'');
-  const safeImageUrl=/^https?:\\/\\//i.test(rawImage)?rawImage:undefined;
+  const safeImageUrl=rawImage.startsWith('https://')||rawImage.startsWith('http://')?rawImage:undefined;
   const readerScan={
    id:String(scan.id||''),label:scan.label||scan.scan_title||'',fileName:scan.fileName||'',timestamp:scan.timestamp||scan.createdAt||null,
    fault_detected:scan.fault_detected??scan.faultDetected??false,fault_type:scan.fault_type||scan.faultType||'',
