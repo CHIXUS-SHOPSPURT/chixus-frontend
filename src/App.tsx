@@ -5157,6 +5157,8 @@ export function App() {
   const [wsConnected, setWsConnected] = useState<boolean>(false);
   const [lastFrameLatency, setLastFrameLatency] = useState<number>(0);
   const [symptomNotesInput, setSymptomNotesInput] = useState<string>('');
+  const [measurementNotesInput, setMeasurementNotesInput] = useState<string>('');
+  const [thermalEvidenceNotesInput, setThermalEvidenceNotesInput] = useState<string>('');
   const [safetyVerification, setSafetyVerification] = useState<ZeroEnergySafetyVerificationResponse | null>(null);
   const [isVerifyingSafety, setIsVerifyingSafety] = useState<boolean>(false);
   const [safetyVoltageReading, setSafetyVoltageReading] = useState<number>(0.0);
@@ -10449,7 +10451,9 @@ export function App() {
 
       const extension = uploadType === 'image/png' ? 'png' : uploadType === 'image/webp' ? 'webp' : 'jpg';
       formData.append('file', uploadBlob, `inspect-image.${extension}`);
-      formData.append('symptom_text', (symptomNotesInput || 'Optical circuit board inspection').trim());
+      formData.append('symptom_text', (symptomNotesInput || '').trim());
+      formData.append('measurement_notes', (measurementNotesInput || '').trim());
+      formData.append('thermal_evidence_notes', (thermalEvidenceNotesInput || '').trim());
       formData.append('is_live_capture', captureSource === 'rear_camera' ? 'true' : 'false');
       formData.append('capture_source', captureSource);
       formData.append('idempotency_key', `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
@@ -18253,6 +18257,27 @@ export function App() {
                         outline: 'none'
                       }}
                     />
+                    <div style={{ display: 'grid', gap: '6px', marginTop: '10px' }}>
+                      <label style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#94a3b8' }}>INSTRUMENT READINGS (OPTIONAL · OPERATOR-REPORTED)</label>
+                      <textarea
+                        value={measurementNotesInput}
+                        onChange={(e) => setMeasurementNotesInput(e.target.value)}
+                        placeholder="Enter readings already obtained, including units and test context. Leave blank if unavailable."
+                        rows={2}
+                        className="tactical-inset-input"
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', boxSizing: 'border-box', outline: 'none', resize: 'vertical' }}
+                      />
+                      <label style={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#94a3b8' }}>EXTERNAL THERMAL SENSOR EVIDENCE (OPTIONAL)</label>
+                      <textarea
+                        value={thermalEvidenceNotesInput}
+                        onChange={(e) => setThermalEvidenceNotesInput(e.target.value)}
+                        placeholder="Only enter readings from a compatible external thermal device. A phone camera cannot measure temperature."
+                        rows={2}
+                        className="tactical-inset-input"
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', boxSizing: 'border-box', outline: 'none', resize: 'vertical' }}
+                      />
+                      <span style={{ fontSize: '9px', color: '#64748b', lineHeight: 1.4 }}>Entered readings are treated as operator-reported evidence, not independently verified measurements.</span>
+                    </div>
                   </div>
 
                 </div>
