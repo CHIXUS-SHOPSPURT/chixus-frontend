@@ -13,32 +13,7 @@ export default function ScanReaderPanel({scans,darkModeTheme,onBack}:Props){
  useEffect(()=>{if(!loading)return;const t=window.setInterval(()=>setStage(s=>(s+1)%5),500);return()=>window.clearInterval(t)},[loading]);
  const sync=async(scan:any)=>{const r=await fetch(base()+'/api/scan-reader/sync',{method:'POST',headers:headers(),body:JSON.stringify({scan})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Unable to register scan');return d};
  const syncAttemptedRef=useRef<Set<string>>(new Set());
- useEffect(()=>{
-  if(!scans.length)return;
-  let cancelled=false;
-  (async()=>{
-   try{
-    // Load server records first; only upload local scans that are not already registered.
-    const r=await fetch(base()+'/api/scan-reader/mine',{headers:getAuthHeaders()});
-    const d=await r.json();
-    if(!r.ok)throw Error(d.detail||'Could not load records');
-    if(cancelled)return;
-    setEnabled(d.account_enabled===true);
-    setRecords(d.records||[]);
-    const known=new Set((d.records||[]).map((item:any)=>String(item.source_scan_id||'')).filter(Boolean));
-    const missing=scans.filter(scan=>scan?.id&&!known.has(String(scan.id))&&!syncAttemptedRef.current.has(String(scan.id)));
-    if(!missing.length)return;
-    // Keep uploads sequential to avoid a burst of large image/report payloads.
-    for(const scan of missing){
-     if(cancelled)break;
-     syncAttemptedRef.current.add(String(scan.id));
-     try{await sync(scan)}catch(error){syncAttemptedRef.current.delete(String(scan.id));throw error}
-    }
-    if(!cancelled)await refresh();
-   }catch(e:any){if(!cancelled)setMessage(e.message||'Could not sync diagnostic history')}
-  })();
-  return()=>{cancelled=true};
- },[scans]);
+ useEffect(()=>{refresh().catch(e=>setMessage(e.message))},[scans]);
  const toggle=async(v:boolean)=>{setBusy(true);try{const r=await fetch(base()+'/api/scan-reader/settings',{method:'PUT',headers:headers(),body:JSON.stringify({enabled:v})});const d=await r.json();if(!r.ok)throw Error(d.detail);setEnabled(d.enabled);await refresh();setMessage(v?'Scan Reader access enabled.':'All your readers are inaccessible to other users.')}catch(e:any){setMessage(e.message)}finally{setBusy(false)}};
  const share=async(scan:any)=>{if(!enabled){setMessage('Enable Scan Reader access first.');return}const date=expiryDate[scan.id],hour=Number(expiryHour[scan.id]||'12'),minute=Number(expiryMinute[scan.id]||'00'),meridiem=expiryMeridiem[scan.id]||'AM';const hour24=hour%12+(meridiem==='PM'?12:0);const parts=(date||'').split('-').map(Number);const when=parts.length===3?new Date(parts[0],parts[1]-1,parts[2],hour24,minute,0,0).getTime():NaN;if(!date||!Number.isFinite(when)||when<Date.now()+300000){setMessage('Choose a date and clock time at least five minutes in the future.');return}setBusy(true);try{const d=await sync(scan);const r=await fetch(base()+'/api/scan-reader/'+d.scan_reader_id+'/share',{method:'PUT',headers:headers(),body:JSON.stringify({expires_at:new Date(when).toISOString()})});const out=await r.json();if(!r.ok)throw Error(out.detail);await refresh();setMessage('Reader '+d.scan_reader_id+' is active.')}catch(e:any){setMessage(e.message)}finally{setBusy(false)}};
  const revoke=async(id:string)=>{setBusy(true);try{const r=await fetch(base()+'/api/scan-reader/'+id+'/share',{method:'DELETE',headers:headers()});const d=await r.json();if(!r.ok)throw Error(d.detail);await refresh();setMessage('Reader access revoked. Its permanent number is unchanged.')}catch(e:any){setMessage(e.message)}finally{setBusy(false)}};
