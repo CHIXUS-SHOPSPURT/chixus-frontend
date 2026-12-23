@@ -17297,30 +17297,28 @@ export function App() {
                         </div>
                       )}
 
-                      {/* MODE A: Quick Snapshot Reticle */}
-                      {cameraInspectMode === 'snapshot' && (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: '18px',
-                            border: '1.5px dashed rgba(56, 189, 248, 0.65)',
-                            borderRadius: '10px',
-                            pointerEvents: 'none',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            padding: '8px'
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', fontFamily: 'monospace', color: '#38bdf8', fontWeight: 'bold' }}>
-                            <span>PHOTO VIEWFINDER // {inspectorFilter.toUpperCase()}</span>
-                            <span>SINGLE PHOTO CAPTURE</span>
-                          </div>
-                          <div style={{ textAlign: 'center', fontSize: '10px', fontFamily: 'monospace', color: '#34d399', background: 'rgba(9,13,22,0.85)', padding: '3px 8px', borderRadius: '6px', alignSelf: 'center' }}>
-                            Point rear camera at target equipment or PCB
-                          </div>
+                      {/* Static framing guide for one photo capture; no spatial scan or video analysis. */}
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: '18px',
+                          border: '1.5px dashed rgba(56, 189, 248, 0.65)',
+                          borderRadius: '10px',
+                          pointerEvents: 'none',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          padding: '8px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', fontFamily: 'monospace', color: '#38bdf8', fontWeight: 'bold' }}>
+                          <span>PHOTO VIEWFINDER // {inspectorFilter.toUpperCase()}</span>
+                          <span>SINGLE PHOTO CAPTURE</span>
                         </div>
-                      )}
+                        <div style={{ textAlign: 'center', fontSize: '10px', fontFamily: 'monospace', color: '#34d399', background: 'rgba(9,13,22,0.85)', padding: '3px 8px', borderRadius: '6px', alignSelf: 'center' }}>
+                          Frame equipment, then capture one photo
+                        </div>
+                      </div>
 
                     </div>
                   ) : selectedCircuitImage ? (
