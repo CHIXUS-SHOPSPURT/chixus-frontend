@@ -28253,12 +28253,13 @@ export function App() {
           }`}
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="mx-auto grid max-w-3xl grid-cols-5 px-1 pt-2 pb-1">
+          <div className="mx-auto grid max-w-3xl grid-cols-6 px-1 pt-2 pb-1">
             {[
               { id: 'feed', label: 'Feed', icon: Home },
               { id: 'inspect', label: 'Inspect', icon: Camera },
               { id: 'metrics', label: 'Metrics', icon: Activity },
               { id: 'messages', label: 'Messages', icon: MessageSquare },
+              { id: 'search', label: 'Search', icon: Search },
               { id: 'more', label: 'More', icon: MoreHorizontal }
             ].map((item) => {
               const Icon = item.icon;
@@ -28278,7 +28279,7 @@ export function App() {
                     } else {
                       setIsMoreViewOpen(false);
                       setIsScanReaderOpen(false);
-                      setActiveTab(item.id as 'feed' | 'inspect' | 'metrics' | 'messages');
+                      setActiveTab(item.id as 'feed' | 'inspect' | 'metrics' | 'messages' | 'search');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
