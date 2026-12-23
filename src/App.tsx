@@ -28076,8 +28076,8 @@ export function App() {
           <div className="mx-auto grid max-w-3xl grid-cols-6 px-1 pt-2 pb-1">
             {[
               { id: 'feed', label: 'Feed', icon: Home },
-              { id: 'inspect', label: 'Inspect', icon: Camera },
               { id: 'metrics', label: 'Metrics', icon: Activity },
+              { id: 'inspect', label: '', icon: Plus },
               { id: 'messages', label: 'Messages', icon: MessageSquare },
               { id: 'search', label: 'Search', icon: Search },
               { id: 'more', label: 'More', icon: MoreHorizontal }
@@ -28090,6 +28090,8 @@ export function App() {
                   type="button"
                   id={`mobile-bottom-nav-${item.id}`}
                   aria-current={isActive ? 'page' : undefined}
+                  aria-label={item.id === 'inspect' ? 'Open photo inspection' : item.label}
+                  title={item.id === 'inspect' ? 'Photo inspection' : item.label}
                   onClick={() => {
                     sound.playClick();
                     if (item.id === 'more') {
@@ -28107,10 +28109,18 @@ export function App() {
                     isActive
                       ? 'text-sky-300'
                       : darkModeTheme ? 'text-slate-400' : 'text-slate-500'
-                  }`}
+                  } ${item.id === 'inspect' ? ' -translate-y-2' : ''}`}
                 >
-                  <Icon className={`h-6 w-6 ${isActive ? 'drop-shadow-[0_0_8px_rgba(56,189,248,0.65)]' : ''}`} />
-                  <span className={`text-[10px] font-semibold leading-tight ${isActive ? 'text-sky-300' : ''}`}>{item.label}</span>
+                  {item.id === 'inspect' ? (
+                    <span className={`flex h-12 w-12 items-center justify-center rounded-full border-2 shadow-lg transition-transform ${isActive ? 'border-sky-300 bg-sky-400/20 text-sky-200 shadow-sky-400/30' : 'border-sky-400/80 bg-[#0b1727] text-sky-300 shadow-sky-500/20'}`}>
+                      <Icon className="h-7 w-7" />
+                    </span>
+                  ) : (
+                    <>
+                      <Icon className={`h-6 w-6 ${isActive ? 'drop-shadow-[0_0_8px_rgba(56,189,248,0.65)]' : ''}`} />
+                      <span className={`text-[10px] font-semibold leading-tight ${isActive ? 'text-sky-300' : ''}`}>{item.label}</span>
+                    </>
+                  )}
                   {isActive && <span className="absolute bottom-0 h-0.5 w-3/4 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />}
                 </button>
               );
