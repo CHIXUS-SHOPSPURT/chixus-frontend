@@ -5127,6 +5127,51 @@ export function App() {
   const [guestScanCount, setGuestScanCount] = useState<number>(() => {
     try { return Math.max(0, Math.min(3, Number(localStorage.getItem('chixus_guest_inspect_scans_v1') || 0))); } catch { return 0; }
   });
+  const [registeredInspectUsage, setRegisteredInspectUsage] = useState<{
+    scan_limit: number;
+    scans_used: number;
+    scans_remaining: number;
+    resets_at?: string;
+    timezone?: string;
+  } | null>(null);
+  const [isLoadingInspectUsage, setIsLoadingInspectUsage] = useState<boolean>(false);
+
+  const refreshRegisteredInspectUsage = async () => {
+    if (isGuestMode || !getAuthToken()) {
+      setRegisteredInspectUsage(null);
+      return;
+    }
+    setIsLoadingInspectUsage(true);
+    try {
+      const response = await fetch(getBackendBaseUrl() + '/api/v1/inspect/usage', {
+        method: 'GET',
+        credentials: 'include',
+        headers: getAuthHeaders({ Accept: 'application/json' }),
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('Inspect usage is unavailable.');
+      const usage = await response.json();
+      if (typeof usage.scans_remaining === 'number' && typeof usage.scan_limit === 'number') {
+        setRegisteredInspectUsage({
+          scan_limit: usage.scan_limit,
+          scans_used: Number(usage.scans_used || 0),
+          scans_remaining: usage.scans_remaining,
+          resets_at: usage.resets_at,
+          timezone: usage.timezone
+        });
+      }
+    } catch {
+      // Keep the scan flow available if the usage indicator cannot be reached.
+    } finally {
+      setIsLoadingInspectUsage(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'inspect' && onboardStage === 'main_app' && !isGuestMode) {
+      void refreshRegisteredInspectUsage();
+    }
+  }, [activeTab, onboardStage, isGuestMode, currentUserProfile?.secretId]);
   const [showInspectFeedback, setShowInspectFeedback] = useState<boolean>(false);
   const [inspectFeedbackRating, setInspectFeedbackRating] = useState<number>(0);
   const [inspectFeedbackMessage, setInspectFeedbackMessage] = useState<string>('');
@@ -10196,6 +10241,7 @@ export function App() {
         const rawDiag: CoreDiagnosticResponse & { guest_scan_count?: number; guest_scans_remaining?: number; feedback_prompt_due?: boolean } = await res.json();
         const diag = normalizeCoreDiagnostic(rawDiag);
         setCoreDiagnostic(diag);
+        if (!isGuestMode) void refreshRegisteredInspectUsage();
         if (isGuestMode && typeof rawDiag.guest_scan_count === 'number') {
           setGuestScanCount(rawDiag.guest_scan_count);
           try { localStorage.setItem('chixus_guest_inspect_scans_v1', String(rawDiag.guest_scan_count)); } catch {}
@@ -10264,7 +10310,23 @@ export function App() {
         }
       } else {
         const errorBody = await res.json().catch(() => null);
-        const reason = typeof errorBody?.detail === 'string' ? errorBody.detail : `The inspection service returned HTTP ${res.status}.`;
+        const detail = errorBody?.detail;
+        const reason = typeof detail === 'string'
+          ? detail
+          : typeof detail?.message === 'string'
+            ? detail.message
+            : typeof errorBody?.message === 'string'
+              ? errorBody.message
+              : `The inspection service returned HTTP ${res.status}.`;
+        if (!isGuestMode && detail && typeof detail === 'object' && typeof detail.scans_remaining === 'number') {
+          setRegisteredInspectUsage({
+            scan_limit: Number(detail.scan_limit || 2),
+            scans_used: Number(detail.scans_used || 0),
+            scans_remaining: detail.scans_remaining,
+            resets_at: detail.resets_at,
+            timezone: detail.timezone
+          });
+        }
         setInspectScanMessage(`Inspection could not be completed: ${reason} Your captured image remains available; please try again when the service is reachable.`);
         if (isGuestMode && res.status === 403 && /3 guest scans|scan limit/i.test(reason)) {
           setAuthPromptModal({ isOpen: true, targetTab: 'inspect', action: 'guest_scan_limit' });
@@ -16885,6 +16947,23 @@ export function App() {
                     <div style={{ fontSize: '11px', opacity: 0.8 }}>Three Inspect scans available without registration</div>
                   </div>
                   <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{guestScanCount}/3</div>
+                </div>
+              )}
+              {!isGuestMode && (
+                <div style={{ border: '1px solid #0ea5e9', borderRadius: '12px', padding: '12px 14px', background: darkModeTheme ? 'rgba(8,47,73,0.30)' : '#eff6ff', color: darkModeTheme ? '#e0f2fe' : '#0c4a6e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700 }}>Daily Inspect allowance</div>
+                    <div style={{ fontSize: '11px', opacity: 0.82 }}>
+                      {registeredInspectUsage
+                        ? registeredInspectUsage.scans_remaining > 0
+                          ? `Resets at midnight Nigeria time · ${registeredInspectUsage.scans_used} of ${registeredInspectUsage.scan_limit} used`
+                          : 'You have used both scans for today. Your allowance resets at midnight Nigeria time.'
+                        : isLoadingInspectUsage ? 'Checking today’s scan allowance…' : 'Your daily allowance is enforced by CHIXUS.'}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                    {registeredInspectUsage ? `${registeredInspectUsage.scans_remaining}/${registeredInspectUsage.scan_limit} left` : '2/day'}
+                  </div>
                 </div>
               )}
               {isGuestMode && showInspectFeedback && coreDiagnostic && (
