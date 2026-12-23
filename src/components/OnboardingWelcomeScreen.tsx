@@ -134,23 +134,21 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
             <div className="relative overflow-hidden rounded-[1.7rem] border border-sky-400/30 bg-[#071321] p-2 shadow-[0_30px_100px_rgba(0,0,0,.65),0_0_55px_rgba(0,128,255,.13)]">
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
                 <div className="flex items-center gap-2 text-sm font-bold text-white"><ScanLine size={17} className="text-sky-300" /> CHIXUS Inspect</div>
-                <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-300" /> Visual demo</span>
+                <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-300" /> Real inspection footage</span>
               </div>
-              <div className="chixus-inspection-visual relative aspect-[4/3] overflow-hidden rounded-xl bg-[#09101b] sm:aspect-[16/11]">
-                <img src={heroPcbImage} alt="Circuit board shown in a visual inspection demonstration" className="h-full w-full object-cover brightness-[.78] contrast-[1.12]" draggable={false} />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06101d]/85 via-transparent to-[#06101d]/20" />
-                <div className="pointer-events-none absolute inset-0 matrix-grid-bg opacity-40" />
-                <div className="chixus-landing-scan-line pointer-events-none absolute inset-x-0 top-0 h-[3px] opacity-90" style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(56,189,248,.04) 70%, rgba(56,189,248,.95) 100%)', boxShadow: '0 0 22px 5px rgba(14,165,233,.55)' }} />
-                <div className="pointer-events-none absolute inset-5 rounded-lg border border-sky-300/25">
-                  <span className="absolute -left-px -top-px h-7 w-7 border-l-2 border-t-2 border-sky-300" />
-                  <span className="absolute -right-px -top-px h-7 w-7 border-r-2 border-t-2 border-sky-300" />
-                  <span className="absolute -bottom-px -left-px h-7 w-7 border-b-2 border-l-2 border-sky-300" />
-                  <span className="absolute -bottom-px -right-px h-7 w-7 border-b-2 border-r-2 border-sky-300" />
-                </div>
-                <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
-                  <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-sky-300">Inspection sequence</p><p className="mt-1 text-sm font-semibold text-white sm:text-base">Visual analysis in progress</p></div>
-                  <div className="rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-right backdrop-blur"><p className="font-mono text-[10px] text-slate-400">MODE</p><p className="text-xs font-bold text-white">DEMO</p></div>
-                </div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#09101b] sm:aspect-[16/11]">
+                <video
+                  src="/chixus-inspection-promo.mp4"
+                  poster={heroPcbImage}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  controls
+                  preload="metadata"
+                  aria-label="Real CHIXUS equipment inspection footage"
+                  className="h-full w-full object-cover"
+                />
               </div>
               <div className="grid grid-cols-3 gap-2 px-3 py-4 sm:px-5">
                 {['Image capture', 'Visual review', 'Diagnostic guidance'].map((label, index) => (
@@ -160,7 +158,7 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
                 ))}
               </div>
             </div>
-            <p className="mt-3 text-center text-[10px] text-slate-500">Illustrative interface animation — not a live inspection result.</p>
+            <p className="mt-3 text-center text-[10px] text-slate-500">Real CHIXUS inspection footage. The clip shows an inspection in progress, not a completed diagnosis.</p>
           </div>
         </section>
 
