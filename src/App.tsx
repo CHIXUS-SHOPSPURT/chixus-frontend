@@ -10399,7 +10399,7 @@ export function App() {
           timestamp: new Date().toLocaleString(),
           createdAt: Date.now(),
           image: frameToScan,
-          fileName: 'optical_spatial_scan.jpg',
+          fileName: captureSource === 'rear_camera' ? 'live_photo_inspection.jpg' : 'uploaded_photo_inspection.jpg',
           accuracy: `${visionConfidence.toFixed(1)}% visual`, 
           totalInspections: scanLogs.length + 1,
           status: diag.inspection_status === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : diag.status === 'NO_FAULT_DETECTED' ? 'NO_VISIBLE_FAULT' : diag.status === 'SUCCESS' ? 'POSSIBLE_VISIBLE_FAULT' : 'WARNING',
@@ -17604,71 +17604,40 @@ export function App() {
                     </div>
                   )}
 
-                  {/* Live visual scan overlay — the real request continues independently. */}
+                  {/* Static inspection status only — MVP uses one captured image per request. */}
                   {isScanning && (
                     <div
                       id="inspect-live-scan-overlay"
+                      role="status"
                       aria-live="polite"
                       style={{
                         position: 'absolute',
                         inset: 0,
-                        background: 'rgba(3, 10, 20, 0.16)',
                         display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'flex-end',
+                        alignItems: 'flex-end',
+                        justifyContent: 'center',
                         padding: '18px',
                         zIndex: 35,
-                        overflow: 'hidden',
                         pointerEvents: 'none'
                       }}
                     >
                       <div
-                        aria-hidden="true"
-                        className="chixus-inspect-overlay-grid"
                         style={{
-                          position: 'absolute',
-                          inset: '5%',
-                          border: '1px solid rgba(56, 189, 248, 0.34)',
-                          borderRadius: '12px',
-                          boxShadow: 'inset 0 0 28px rgba(14, 165, 233, 0.08), 0 0 22px rgba(14, 165, 233, 0.12)'
-                        }}
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="chixus-inspect-scan-beam"
-                        style={{
-                          position: 'absolute',
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          height: '3px',
-                          background: 'linear-gradient(90deg, transparent, rgba(125, 211, 252, .95), #fff, rgba(56, 189, 248, .95), transparent)',
-                          boxShadow: '0 0 16px 4px rgba(56, 189, 248, .55), 0 0 42px 8px rgba(14, 165, 233, .24)'
-                        }}
-                      />
-                      <div
-                        style={{
-                          position: 'relative',
                           width: '100%',
                           maxWidth: '340px',
                           border: '1px solid rgba(56, 189, 248, .32)',
                           borderRadius: '12px',
-                          background: 'rgba(3, 12, 25, .82)',
-                          backdropFilter: 'blur(10px)',
+                          background: 'rgba(3, 12, 25, .9)',
                           padding: '12px 16px',
                           textAlign: 'center',
                           boxShadow: '0 12px 35px rgba(0,0,0,.35)'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '9px' }}>
-                          <span className="chixus-inspect-status-pulse" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#38bdf8', boxShadow: '0 0 12px #38bdf8' }} />
-                          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#bae6fd', fontWeight: 800, letterSpacing: '1.2px' }}>
-                            CHIXUS OPTICAL SCAN ACTIVE
-                          </span>
+                        <div style={{ fontSize: '11px', fontFamily: 'monospace', color: '#bae6fd', fontWeight: 800, letterSpacing: '1px' }}>
+                          PHOTO INSPECTION IN PROGRESS
                         </div>
                         <div style={{ marginTop: '7px', fontSize: '10px', fontFamily: 'monospace', color: '#cbd5e1' }}>
-                          AI analysis running · waiting for live inspection result
+                          Analysing the captured image. No continuous video is being sent.
                         </div>
                       </div>
                     </div>
