@@ -17195,8 +17195,6 @@ export function App() {
                     background: '#090d16',
                     border: isScanning
                       ? '1.5px solid #38bdf8'
-                      : isSpatialScanning
-                      ? '1.5px solid #38bdf8'
                       : isLiveCameraActive
                       ? '1.5px solid #10b981'
                       : '1px solid #334155',
@@ -17204,9 +17202,7 @@ export function App() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                    boxShadow: isSpatialScanning
-                      ? '0 0 25px rgba(56, 189, 248, 0.35), inset 0 0 20px rgba(56, 189, 248, 0.15)'
-                      : undefined
+                    boxShadow: isScanning ? '0 0 25px rgba(56, 189, 248, 0.25)' : undefined
                   }}
                 >
                   {isLiveCameraActive ? (
@@ -17692,7 +17688,7 @@ export function App() {
                     onChange={handleGalleryImageSelected}
                   />
                   {/* Primary Action Buttons Bar */}
-                  {cameraInspectMode === 'snapshot' ? (
+                  {(
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
                       {!isLiveCameraActive ? (
                         <button
