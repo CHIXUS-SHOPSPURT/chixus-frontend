@@ -12775,6 +12775,19 @@ export function App() {
           setRegStep('details');
           setOnboardStage('registration');
         }}
+        onStartInspection={() => {
+          sound.playClick();
+          try {
+            clearAuthToken();
+            localStorage.setItem('chixus_guest_mode_v1', 'true');
+            localStorage.setItem('chixus_onboard_stage_v1', 'main_app');
+          } catch {}
+          setAvatarUrl(defaultBlankOperatorAvatar);
+          setToastFeedback(null);
+          setIsGuestMode(true);
+          setActiveTab('inspect');
+          setOnboardStage('main_app');
+        }}
         onSignIn={() => {
           sound.playClick();
           setToastFeedback(null);
