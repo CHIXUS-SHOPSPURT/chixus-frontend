@@ -16,6 +16,7 @@ import { tr } from '../i18n/translations';
 
 interface OnboardingWelcomeScreenProps {
   onGetStarted: () => void;
+  onStartInspection: () => void;
   onSignIn: () => void;
   onExploreGuest?: () => void;
   language?: string;
@@ -47,6 +48,7 @@ const capabilities = [
 
 export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = ({
   onGetStarted,
+  onStartInspection,
   onSignIn,
   onExploreGuest,
   language = 'English',
@@ -108,7 +110,7 @@ export const OnboardingWelcomeScreen: React.FC<OnboardingWelcomeScreenProps> = (
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <button type="button" onClick={onGetStarted} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-7 text-sm font-extrabold text-white shadow-[0_12px_40px_rgba(0,115,255,.25)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_48px_rgba(0,145,255,.35)]">
-                {tr('Get Started', language)} <ArrowRight size={18} />
+                Start Inspection <ArrowRight size={18} />
               </button>
               <button type="button" onClick={onSignIn} className="inline-flex min-h-14 items-center justify-center rounded-xl border border-white/15 bg-white/[0.035] px-7 text-sm font-bold text-slate-100 transition hover:border-sky-400/50 hover:bg-sky-400/[0.06] sm:hidden">
                 {tr('Sign In', language)}
