@@ -5105,7 +5105,6 @@ export function App() {
     remediationSteps?: string;
   } | null>(null);
   const [isLiveCameraActive, setIsLiveCameraActive] = useState<boolean>(false);
-  const cameraInspectMode = 'snapshot' as const;
   const [cameraZoom, setCameraZoom] = useState<number>(1);
   const [isTorchOn, setIsTorchOn] = useState<boolean>(false);
   const [inspectorFilter, setInspectorFilter] = useState<'normal' | 'grayscale' | 'high_contrast' | 'edge_detection'>('normal');
@@ -5122,7 +5121,7 @@ export function App() {
   const inspectGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   // ==================================================
-  // FASTAPI LIVE BACKEND & WEBSOCKET STREAM CONTRACT
+  // FASTAPI SINGLE-PHOTO INSPECTION CONTRACT
   // ==================================================
   const [coreDiagnostic, setCoreDiagnostic] = useState<CoreDiagnosticResponse | null>(null);
   const [guestScanCount, setGuestScanCount] = useState<number>(() => {
@@ -5142,9 +5141,6 @@ export function App() {
     service: string;
     engine: string;
   } | null>(null);
-  const [isWsStreaming, setIsWsStreaming] = useState<boolean>(false);
-  const [wsConnected, setWsConnected] = useState<boolean>(false);
-  const [lastFrameLatency, setLastFrameLatency] = useState<number>(0);
   const [symptomNotesInput, setSymptomNotesInput] = useState<string>('');
   const [measurementNotesInput, setMeasurementNotesInput] = useState<string>('');
   const [thermalEvidenceNotesInput, setThermalEvidenceNotesInput] = useState<string>('');
@@ -5155,9 +5151,6 @@ export function App() {
   const [safetyCircuitDeenergized, setSafetyCircuitDeenergized] = useState<boolean>(true);
   const [safetyModalOpen, setSafetyModalOpen] = useState<boolean>(false);
   const [safetyHazardWarning, setSafetyHazardWarning] = useState<string | null>(null);
-  const wsClientRef = useRef<WebSocket | null>(null);
-  const wsStreamTimerRef = useRef<number | null>(null);
-  const wsStreamRafRef = useRef<number | null>(null);
   const [repairUnlocked, setRepairUnlocked] = useState<boolean>(false);
 
   // 5-Second Hold State for User's Own Posts (Delete Post -> Are you sure? -> Cancel / Proceed)
@@ -5241,25 +5234,6 @@ export function App() {
     }
     setIsLiveCameraActive(false);
     setIsTorchOn(false);
-  };
-
-  const stopWebSocketStream = () => {
-    if (wsStreamRafRef.current) {
-      cancelAnimationFrame(wsStreamRafRef.current);
-      wsStreamRafRef.current = null;
-    }
-    if (wsStreamTimerRef.current) {
-      clearInterval(wsStreamTimerRef.current);
-      wsStreamTimerRef.current = null;
-    }
-    if (wsClientRef.current) {
-      try {
-        wsClientRef.current.close();
-      } catch {}
-      wsClientRef.current = null;
-    }
-    setIsWsStreaming(false);
-    setWsConnected(false);
   };
 
   const startLiveCameraStream = async () => {
@@ -5363,7 +5337,6 @@ export function App() {
           setFastApiHealth(null);
         });
     } else {
-      stopWebSocketStream();
       stopLiveCameraStream();
       stopTribeVoice();
       setIsSpeakingVoice(false);
@@ -10045,7 +10018,6 @@ export function App() {
     startLiveCameraStream();
   };
   const stopLiveInspectorCamera = () => {
-    stopWebSocketStream();
     stopLiveCameraStream();
   };
   const handleSnapLivePhotoAndVerify = handleSnapLiveCameraAndVerify;
@@ -10053,152 +10025,6 @@ export function App() {
   // -------------------------------------------------------------
   // FASTAPI REAR-CAMERA WEBSOCKET STREAM HANDLER (15–20 FPS)
   // -------------------------------------------------------------
-  const sendCurrentCameraFrameOverWs = () => {
-    if (!liveVideoRef.current || !wsClientRef.current || wsClientRef.current.readyState !== WebSocket.OPEN) {
-      return;
-    }
-    // Never queue frames faster than the mobile connection can upload them.
-    if (wsClientRef.current.bufferedAmount > 256 * 1024) return;
-    const video = liveVideoRef.current;
-    if (!video.videoWidth || !video.videoHeight) return;
-
-    try {
-      const canvas = document.createElement('canvas');
-      const maxDim = 360;
-      const w = video.videoWidth;
-      const h = video.videoHeight;
-      const scale = Math.min(1, maxDim / Math.max(w, h));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const frameBase64 = canvas.toDataURL('image/jpeg', 0.42);
-        const payload = {
-          frame_base64: frameBase64,
-          symptom_notes: (symptomNotesInput || '').trim() || 'Live inspection stream',
-          client_timestamp_ms: Date.now(),
-          is_live_capture: true
-        };
-        wsClientRef.current.send(JSON.stringify(payload));
-      }
-    } catch {}
-  };
-
-  const startWebSocketStream = async () => {
-    if (!requireAuthForAction('inspect', 'inspect_scan')) return;
-    stopWebSocketStream();
-
-    let ticketQuery = '';
-    try {
-      const ticketRes = await fetch(API_ENDPOINTS.WS_TICKET(), {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ scope: 'rear_camera_stream' })
-      }).catch(() => null);
-      if (ticketRes && ticketRes.ok) {
-        const ticketData = await ticketRes.json().catch(() => null);
-        const ticket = ticketData?.ticket || ticketData?.ws_ticket || ticketData?.token;
-        if (ticket) {
-          ticketQuery = `ticket=${encodeURIComponent(String(ticket))}`;
-        }
-      }
-    } catch {}
-    if (!ticketQuery) {
-      const bearer = getAuthToken();
-      if (bearer) {
-        ticketQuery = `token=${encodeURIComponent(bearer)}`;
-      }
-    }
-
-    const withTicket = (baseWsUrl: string): string => {
-      if (!ticketQuery) return baseWsUrl;
-      const sep = baseWsUrl.includes('?') ? '&' : '?';
-      return `${baseWsUrl}${sep}${ticketQuery}`;
-    };
-
-    const connectWs = (url: string, isFallback = false) => {
-      try {
-        const ws = new WebSocket(withTicket(url));
-        wsClientRef.current = ws;
-
-        ws.onopen = () => {
-          setWsConnected(true);
-          setIsWsStreaming(true);
-          triggerToast('🟢 Live rear-camera WebSocket stream connected to FastAPI backend.');
-          
-          // Ensure rear camera stream is active
-          if (!isLiveCameraActive) {
-            startLiveCameraStream();
-          }
-
-          // Data-conscious live inspection: one compressed frame every 3 seconds.
-          let lastFrameTime = 0;
-          const targetInterval = 3000;
-          const frameLoop = (timestamp: number) => {
-            if (!wsClientRef.current || wsClientRef.current.readyState !== WebSocket.OPEN) {
-              return;
-            }
-            if (timestamp - lastFrameTime >= targetInterval) {
-              lastFrameTime = timestamp;
-              sendCurrentCameraFrameOverWs();
-            }
-            wsStreamRafRef.current = requestAnimationFrame(frameLoop);
-          };
-          wsStreamRafRef.current = requestAnimationFrame(frameLoop);
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const rawDiag: CoreDiagnosticResponse = JSON.parse(event.data);
-            const diag = normalizeCoreDiagnostic(rawDiag);
-            setCoreDiagnostic(diag);
-            // Follow only an explicit optical recommendation returned by the live AI.
-            if (diag.recommended_optical_filter) {
-              setInspectorFilter(diag.recommended_optical_filter);
-            }
-            if (diag.frame_latency_ms) {
-              setLastFrameLatency(diag.frame_latency_ms);
-            }
-            if (diag.status === 'SUCCESS') {
-              sound.playSuccess();
-            } else if (diag.status === 'REROUTE_TO_SPECIALIST') {
-              sound.playError();
-            }
-          } catch (err) {
-            console.error('Failed to parse WebSocket diagnostic payload:', err);
-          }
-        };
-
-        ws.onerror = () => {
-          if (!isFallback) {
-            // Fallback to internal WebSocket proxy
-            const fallbackProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const fallbackUrl = `${fallbackProto}//${window.location.host}/ws/rear-camera-stream`;
-            connectWs(fallbackUrl, true);
-          } else {
-            setWsConnected(false);
-          }
-        };
-
-        ws.onclose = () => {
-          setWsConnected(false);
-          setIsWsStreaming(false);
-          if (wsStreamRafRef.current) {
-            cancelAnimationFrame(wsStreamRafRef.current);
-            wsStreamRafRef.current = null;
-          }
-        };
-      } catch {
-        triggerToast('⚠️ Unable to connect to WebSocket stream.');
-      }
-    };
-
-    connectWs(getWebSocketUrl());
-  };
-
-
   const getGuestInspectSessionId = (): string => {
     try {
       let guestId = localStorage.getItem('chixus_guest_inspect_session_v1') || '';
@@ -10268,7 +10094,6 @@ export function App() {
     }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
-    stopWebSocketStream();
     stopLiveCameraStream();
     setSelectedCircuitImage(capturedDataUrl);
     setScanResult(null);
@@ -10285,12 +10110,10 @@ export function App() {
       return;
     }
     if (isLiveCameraActive && overrideBase64) {
-      stopWebSocketStream();
       stopLiveCameraStream();
     }
     sound.playClick();
     // A one-shot scan must not compete with a live frame stream for mobile data.
-    stopWebSocketStream();
     setScanResult(null);
     setCoreDiagnostic(null);
     setInspectScanMessage('Preparing image and running inspection.');
@@ -10476,7 +10299,6 @@ export function App() {
         reader.onerror = () => reject(new Error('Image could not be read.'));
         reader.readAsDataURL(file);
       });
-      stopWebSocketStream();
       stopLiveInspectorCamera();
       setSelectedCircuitImage(imageDataUrl);
       setScanResult(null);
@@ -17105,7 +16927,7 @@ export function App() {
                     <Cpu style={{ width: '18px', height: '18px', color: '#38bdf8' }} />
                     <div>
                       <span style={{ fontSize: '13px', fontWeight: 'bold', fontFamily: 'monospace', color: darkModeTheme ? '#ffffff' : '#0f172a', display: 'block' }}>
-                        Live Visual Inspector &amp; Smart Object Detector
+                        Live Photo Inspector
                       </span>
                     </div>
                   </div>
@@ -17122,7 +16944,7 @@ export function App() {
                         color: isLiveCameraActive ? '#34d399' : '#38bdf8'
                       }}
                     >
-                      {isLiveCameraActive ? '● LIVE CAMERA ACTIVE' : '📸 READY TO SNAP'}
+                      {isLiveCameraActive ? '● LIVE PHOTO CAMERA READY' : '📸 READY TO SNAP'}
                     </span>
                   </div>
                 </div>
@@ -17491,8 +17313,8 @@ export function App() {
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', fontFamily: 'monospace', color: '#38bdf8', fontWeight: 'bold' }}>
-                            <span>REAR OPTICAL SENSOR // {inspectorFilter.toUpperCase()}</span>
-                            <span>{isWsStreaming ? 'LIVE WEBSOCKET STREAMING' : 'CAMERA READY'}</span>
+                            <span>PHOTO VIEWFINDER // {inspectorFilter.toUpperCase()}</span>
+                            <span>SINGLE PHOTO CAPTURE</span>
                           </div>
                           <div style={{ textAlign: 'center', fontSize: '10px', fontFamily: 'monospace', color: '#34d399', background: 'rgba(9,13,22,0.85)', padding: '3px 8px', borderRadius: '6px', alignSelf: 'center' }}>
                             Point rear camera at target equipment or PCB
