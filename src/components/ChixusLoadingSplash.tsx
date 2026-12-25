@@ -351,11 +351,13 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
                   0 0 0 22 -9" />
               </filter>
               <linearGradient id="chixus-goo-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#93C5FD" />
-                <stop offset="55%" stopColor="#3B82F6" />
-                <stop offset="100%" stopColor="#1D4ED8" />
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="42%" stopColor="#22D3EE" />
+                <stop offset="100%" stopColor="#A78BFA" />
               </linearGradient>
             </defs>
+            <g className="chixus-vortex-ring chixus-vortex-ring-a" fill="none" stroke="#22D3EE" strokeWidth="2.2" opacity=".92"><ellipse cx="95" cy="95" rx="78" ry="35" /></g>
+            <g className="chixus-vortex-ring chixus-vortex-ring-b" fill="none" stroke="#A78BFA" strokeWidth="1.8" opacity=".88"><ellipse cx="95" cy="95" rx="68" ry="27" /></g>
             <g className="chixus-goo-orbit" filter="url(#chixus-metaball-goo)" fill="url(#chixus-goo-gradient)">
               <circle cx="95" cy="95" r="47" />
               <circle className="chixus-goo-drop chixus-goo-drop-a" cx="95" cy="30" r="15" />
@@ -369,7 +371,7 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
             style={{
               borderRadius: '9999px',
               backgroundColor: '#0B1018',
-              boxShadow: '0 22px 48px rgba(0,0,0,.68), 0 0 34px rgba(59,130,246,.22), inset 0 0 0 1px rgba(255,255,255,.24)',
+              boxShadow: '0 22px 48px rgba(0,0,0,.68), 0 0 34px rgba(34,211,238,.20), 0 0 48px rgba(167,139,250,.16), inset 0 0 0 1px rgba(255,255,255,.24)',
             }}
           >
             <img
