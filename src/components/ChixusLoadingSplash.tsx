@@ -388,9 +388,11 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
         <h1 className="pl-[0.26em] text-3xl font-semibold tracking-[0.26em] text-slate-100 sm:text-4xl" style={{ fontFamily: "'Space Grotesk', 'Chakra Petch', Georgia, serif" }}>
           CHIXUS
         </h1>
-        <p className="mt-2 text-xs tracking-[0.12em] text-slate-400">
-          {isReady ? 'Ready' : 'loading, please wait'}
-        </p>
+        {showRedirectStatus && (
+          <p className="mt-2 text-xs tracking-[0.12em] text-slate-400">
+            {isReady ? 'Ready' : 'loading, please wait'}
+          </p>
+        )}
         <div aria-hidden="true" className="mt-5 flex items-center justify-center gap-2.5">
           <span className="chixus-harmonic-dot-1 h-2 w-2 rounded-full" />
           <span className="chixus-harmonic-dot-2 h-2 w-2 rounded-full" />
