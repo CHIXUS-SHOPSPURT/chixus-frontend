@@ -323,148 +323,79 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
       id="chixus-loading-splash"
       role="status"
       aria-live="polite"
-      className={`fixed inset-0 z-[999999] flex flex-col items-center justify-center overflow-hidden select-none transition-opacity duration-300 ${
-        isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
-      style={{ backgroundColor: '#121620' }}
+      className={`chixus-loading-splash fixed inset-0 z-[999999] flex flex-col items-center justify-center overflow-hidden select-none transition-opacity duration-300 ${isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+      style={{ backgroundColor: '#090A0E' }}
     >
-      {/* Mixed #2DD4BF + #3B82F6 Luminous Swirl Ambient Aura + Soft White Mist */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
-      >
-        <div
-          className="chixus-splash-swirl absolute w-[420px] h-[420px] rounded-full blur-3xl"
-          style={{
-            background:
-              'conic-gradient(from 0deg, rgba(45, 212, 191, 0.28) 0deg, rgba(255, 255, 255, 0.14) 70deg, rgba(59, 130, 246, 0.32) 165deg, rgba(45, 212, 191, 0.22) 255deg, rgba(255, 255, 255, 0.12) 320deg, rgba(45, 212, 191, 0.28) 360deg)',
-          }}
-        />
-        <div
-          className="chixus-splash-mist absolute w-[260px] h-[260px] rounded-full blur-2xl"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(45,212,191,0.18) 38%, rgba(59,130,246,0.16) 68%, transparent 100%)',
-          }}
-        />
+      <div aria-hidden="true" className="chixus-splash-aura absolute inset-0 pointer-events-none">
+        <div className="chixus-splash-swirl" />
+        <div className="chixus-splash-mist" />
       </div>
 
-      {/* Entrance Spring + Magnetic 3D Pointer Tilt Container */}
       <div
-        className="chixus-splash-entrance relative flex items-center justify-center w-[240px] h-[240px]"
+        className="chixus-splash-stage relative flex h-[240px] w-[240px] items-center justify-center"
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       >
         <div
-          className="relative flex items-center justify-center w-full h-full transition-transform duration-200 ease-out"
-          style={{
-            transform: `perspective(700px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-          }}
+          className="chixus-splash-tilt relative flex h-full w-full items-center justify-center"
+          style={{ transform: `perspective(700px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
         >
-          <div
-            aria-hidden="true"
-            className="chixus-acoustic-ripple-a pointer-events-none absolute w-[132px] h-[132px] rounded-full"
-            style={{
-              border: '1.5px solid rgba(45, 212, 191, 0.65)',
-              boxShadow: '0 0 22px rgba(45, 212, 191, 0.28)',
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="chixus-acoustic-ripple-b pointer-events-none absolute w-[132px] h-[132px] rounded-full"
-            style={{
-              border: '1.5px solid rgba(59, 130, 246, 0.6)',
-              boxShadow: '0 0 24px rgba(59, 130, 246, 0.26)',
-            }}
-          />
+          <svg className="chixus-splash-goo absolute h-[190px] w-[190px]" viewBox="0 0 190 190" aria-hidden="true">
+            <defs>
+              <filter id="chixus-metaball-goo" x="-45%" y="-45%" width="190%" height="190%">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+                <feColorMatrix in="blur" mode="matrix" values="
+                  1 0 0 0 0
+                  0 1 0 0 0
+                  0 0 1 0 0
+                  0 0 0 22 -9" />
+              </filter>
+              <linearGradient id="chixus-goo-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#93C5FD" />
+                <stop offset="55%" stopColor="#3B82F6" />
+                <stop offset="100%" stopColor="#1D4ED8" />
+              </linearGradient>
+            </defs>
+            <g className="chixus-goo-orbit" filter="url(#chixus-metaball-goo)" fill="url(#chixus-goo-gradient)">
+              <circle cx="95" cy="95" r="47" />
+              <circle className="chixus-goo-drop chixus-goo-drop-a" cx="95" cy="30" r="15" />
+              <circle className="chixus-goo-drop chixus-goo-drop-b" cx="151" cy="112" r="13" />
+              <circle className="chixus-goo-drop chixus-goo-drop-c" cx="42" cy="126" r="11" />
+            </g>
+          </svg>
 
           <div
-            className={`chixus-cardiac-core relative z-10 w-[132px] h-[132px] rounded-full overflow-hidden ${
-              isReady ? 'chixus-splash-logo-ready' : ''
-            }`}
+            className={`chixus-cardiac-core relative z-10 h-[132px] w-[132px] overflow-hidden rounded-full ${isReady ? 'chixus-splash-logo-ready' : ''}`}
             style={{
               borderRadius: '9999px',
-              backgroundColor: '#0b101b',
-              boxShadow:
-                '0 22px 48px rgba(0, 0, 0, 0.72), 0 0 32px rgba(45, 212, 191, 0.18), 0 0 42px rgba(59, 130, 246, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.22)',
+              backgroundColor: '#0B1018',
+              boxShadow: '0 22px 48px rgba(0,0,0,.68), 0 0 34px rgba(59,130,246,.22), inset 0 0 0 1px rgba(255,255,255,.24)',
             }}
           >
             <img
               src={imgSrc}
               alt="CHIXUS"
-              onError={() => {
-                if (imgSrc !== '/asset/icon.jpg') setImgSrc('/asset/icon.jpg');
-              }}
-              className="w-full h-full object-cover rounded-full"
+              onError={() => { if (imgSrc !== '/asset/icon.jpg') setImgSrc('/asset/icon.jpg'); }}
+              className="h-full w-full rounded-full object-cover"
             />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full"
-              style={{
-                boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.24)',
-              }}
-            />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full" style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.28)' }} />
             <div className="chixus-splash-sheen pointer-events-none absolute inset-0" />
           </div>
         </div>
       </div>
 
-      {/* Editorial Title, Empty Subtitle Slot, Status & Harmonic Breathing Dots */}
       <div className="relative z-10 mt-5 flex flex-col items-center text-center">
-        <h1
-          className="text-3xl sm:text-4xl font-semibold tracking-[0.26em] text-slate-100 pl-[0.26em]"
-          style={{
-            fontFamily: "'Space Grotesk', 'Chakra Petch', Georgia, serif",
-            textShadow: '0 2px 18px rgba(45, 212, 191, 0.2)',
-          }}
-        >
-          {'CHIXUS '}
+        <h1 className="pl-[0.26em] text-3xl font-semibold tracking-[0.26em] text-slate-100 sm:text-4xl" style={{ fontFamily: "'Space Grotesk', 'Chakra Petch', Georgia, serif" }}>
+          CHIXUS
         </h1>
-
-        <p className="mt-1 min-h-[14px] text-xs text-slate-400 tracking-wide">{''}</p>
-
-        <div aria-hidden="true" className="mt-3 flex items-center justify-center gap-2.5">
-          <span
-            className="chixus-harmonic-dot-1 h-2 w-2 rounded-full"
-            style={{
-              backgroundColor: '#2DD4BF',
-              boxShadow: '0 0 10px rgba(45, 212, 191, 0.7)',
-            }}
-          />
-          <span
-            className="chixus-harmonic-dot-2 h-2 w-2 rounded-full"
-            style={{
-              backgroundColor: '#3B82F6',
-              boxShadow: '0 0 10px rgba(59, 130, 246, 0.7)',
-            }}
-          />
-          <span
-            className="chixus-harmonic-dot-3 h-2 w-2 rounded-full"
-            style={{
-              backgroundColor: '#2DD4BF',
-              boxShadow: '0 0 10px rgba(45, 212, 191, 0.7)',
-            }}
-          />
+        <p className="mt-2 text-xs tracking-[0.12em] text-slate-400">
+          {isReady ? 'Ready' : 'loading, please wait'}
+        </p>
+        <div aria-hidden="true" className="mt-5 flex items-center justify-center gap-2.5">
+          <span className="chixus-harmonic-dot-1 h-2 w-2 rounded-full" />
+          <span className="chixus-harmonic-dot-2 h-2 w-2 rounded-full" />
+          <span className="chixus-harmonic-dot-3 h-2 w-2 rounded-full" />
         </div>
-
-        <div
-          className="mt-4 w-[188px] h-1 rounded-full overflow-hidden border border-white/10"
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)' }}
-        >
-          <div
-            className="h-full rounded-full transition-[width] duration-150 ease-out"
-            style={{
-              width: `${progress}%`,
-              background: 'linear-gradient(90deg, #2DD4BF 0%, #3B82F6 100%)',
-            }}
-          />
-        </div>
-
-        {showRedirectStatus && (
-          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-300">
-            {isReady ? tr('Ready', language) : `${syncPhaseLabel} · ${progress}%`}
-          </p>
-        )}
       </div>
     </div>
   );
