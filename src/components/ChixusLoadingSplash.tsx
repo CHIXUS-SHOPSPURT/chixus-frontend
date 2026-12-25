@@ -340,31 +340,10 @@ export const ChixusLoadingSplash: React.FC<ChixusLoadingSplashProps> = ({
           className="chixus-splash-tilt relative flex h-full w-full items-center justify-center"
           style={{ transform: `perspective(700px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
         >
-          <svg className="chixus-splash-goo absolute h-[190px] w-[190px]" viewBox="0 0 190 190" aria-hidden="true">
-            <defs>
-              <filter id="chixus-metaball-goo" x="-45%" y="-45%" width="190%" height="190%">
-                <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
-                <feColorMatrix in="blur" mode="matrix" values="
-                  1 0 0 0 0
-                  0 1 0 0 0
-                  0 0 1 0 0
-                  0 0 0 22 -9" />
-              </filter>
-              <linearGradient id="chixus-goo-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="42%" stopColor="#22D3EE" />
-                <stop offset="100%" stopColor="#A78BFA" />
-              </linearGradient>
-            </defs>
-            <g className="chixus-vortex-ring chixus-vortex-ring-a" fill="none" stroke="#22D3EE" strokeWidth="2.2" opacity=".92"><ellipse cx="95" cy="95" rx="78" ry="35" /></g>
-            <g className="chixus-vortex-ring chixus-vortex-ring-b" fill="none" stroke="#A78BFA" strokeWidth="1.8" opacity=".88"><ellipse cx="95" cy="95" rx="68" ry="27" /></g>
-            <g className="chixus-goo-orbit" filter="url(#chixus-metaball-goo)" fill="url(#chixus-goo-gradient)">
-              <circle cx="95" cy="95" r="47" />
-              <circle className="chixus-goo-drop chixus-goo-drop-a" cx="95" cy="30" r="15" />
-              <circle className="chixus-goo-drop chixus-goo-drop-b" cx="151" cy="112" r="13" />
-              <circle className="chixus-goo-drop chixus-goo-drop-c" cx="42" cy="126" r="11" />
-            </g>
-          </svg>
+          <div className="chixus-halo-crown" aria-hidden="true">
+            <span className="chixus-halo-crown-inner" />
+            <span className="chixus-halo-crown-glint" />
+          </div>
 
           <div
             className={`chixus-cardiac-core relative z-10 h-[132px] w-[132px] overflow-hidden rounded-full ${isReady ? 'chixus-splash-logo-ready' : ''}`}
