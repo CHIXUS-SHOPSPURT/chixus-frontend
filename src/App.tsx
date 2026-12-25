@@ -15343,7 +15343,7 @@ export function App() {
       <div
         id="chixus-mobile-viewport"
         className={`w-full min-h-screen flex flex-col lg:grid lg:grid-cols-[210px_1fr_300px] xl:grid-cols-[240px_1fr_340px] lg:h-screen lg:overflow-hidden ${
-          darkModeTheme ? 'bg-[#070b12] text-slate-100' : 'bg-slate-50 text-slate-900'
+          darkModeTheme ? 'bg-[#070b12] text-slate-100 chixus-telemetry-workspace' : 'bg-slate-50 text-slate-900'
         }`}
       >
         {/* LEFT COLUMN (Navigation & Admin Rail - Laptop/Desktop >= 1024px) */}
