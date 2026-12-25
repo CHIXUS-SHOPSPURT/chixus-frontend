@@ -1015,3 +1015,124 @@
 @media (prefers-reduced-motion: reduce) {
   #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button { transition: none !important; }
 }
+
+/* Per-tab telemetry surfaces: retain all existing React state and actions. */
+#chixus-mobile-viewport.chixus-telemetry-workspace main {
+  max-width: 1080px;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-feed-tab,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-inspect-tab,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-metrics-tab,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-messages-tab,
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-more-view {
+  color: #DCE8F1;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #feed-creator-form,
+#chixus-mobile-viewport.chixus-telemetry-workspace #desktop-feed-creator-form,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-inspect-tab .feed-card-lift,
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view .feed-card-lift,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-more-view {
+  background: linear-gradient(145deg, #101B27 0%, #0D141D 68%, #0A1119 100%) !important;
+  border: 1px solid #223446 !important;
+  border-radius: 16px 8px 16px 8px !important;
+  box-shadow: 0 12px 32px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.035) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #feed-creator-form,
+#chixus-mobile-viewport.chixus-telemetry-workspace #desktop-feed-creator-form {
+  position: relative;
+  overflow: hidden;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #feed-creator-form::before,
+#chixus-mobile-viewport.chixus-telemetry-workspace #desktop-feed-creator-form::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; width: 42px; height: 2px;
+  background: #19B8E6;
+  box-shadow: 0 0 12px rgba(25,184,230,.7);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-feed-tab .feed-card-lift {
+  border: 1px solid #223446 !important;
+  border-radius: 14px 7px 14px 7px !important;
+  background: linear-gradient(145deg, #0D141D, #0A1119) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.2) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-inspect-tab .feed-card-lift {
+  border-color: rgba(25,184,230,.46) !important;
+  box-shadow: 0 12px 34px rgba(0,0,0,.28), inset 0 0 28px rgba(25,184,230,.035) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #telemetry-high-level-metrics-grid {
+  grid-template-columns: repeat(3, minmax(0,1fr)) !important;
+  gap: 10px !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #telemetry-high-level-metrics-grid > div {
+  background: linear-gradient(145deg, #132130, #0D141D) !important;
+  border: 1px solid #294258 !important;
+  border-radius: 12px 6px 12px 6px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 8px 20px rgba(0,0,0,.18);
+  min-width: 0;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #fraud-proof-ledger-export-bar,
+#chixus-mobile-viewport.chixus-telemetry-workspace #metrics-subview-selector,
+#chixus-mobile-viewport.chixus-telemetry-workspace #optical-camera-feed-grid-view {
+  background: #0D141D !important;
+  border: 1px solid #223446 !important;
+  border-radius: 14px 7px 14px 7px !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-messages-tab > div {
+  background: #0D141D !important;
+  border-color: #223446 !important;
+  border-radius: 16px 8px 16px 8px !important;
+  color: #DCE8F1 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #messages-empty-state-canvas {
+  background: linear-gradient(145deg, #101B27, #0D141D) !important;
+  border-color: #294258 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view > .feed-card-lift {
+  background: linear-gradient(145deg, #101B27, #0D141D) !important;
+  border-color: #294258 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-more-view > div:first-child {
+  border-color: #294258 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-more-view button {
+  min-height: 58px;
+  border-radius: 12px 6px 12px 6px !important;
+  border-color: #294258 !important;
+  background: linear-gradient(145deg, #111F2C, #0D141D) !important;
+  transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-more-view button:hover {
+  border-color: #19B8E6 !important;
+  transform: translateX(2px);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-feed-tab button[type="submit"],
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-messages-tab button[type="submit"],
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view button.tactical-btn {
+  background: linear-gradient(135deg, #19B8E6, #087EA8) !important;
+  border: 1px solid #7DE3FF !important;
+  color: #04121A !important;
+  font-weight: 900 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-inspect-tab [style*="borderRadius: '12px'"],
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-inspect-tab [style*="borderRadius: '10px'"] {
+  border-color: #294258 !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-metrics-tab button,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-search-tab button {
+  transition: filter .18s ease, border-color .18s ease, transform .18s ease;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-metrics-tab button:hover,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-search-tab button:hover {
+  filter: brightness(1.12);
+}
+@media (max-width: 520px) {
+  #chixus-mobile-viewport.chixus-telemetry-workspace main { padding-left: 10px; padding-right: 10px; }
+  #chixus-mobile-viewport.chixus-telemetry-workspace #telemetry-high-level-metrics-grid { gap: 6px !important; }
+  #chixus-mobile-viewport.chixus-telemetry-workspace #telemetry-high-level-metrics-grid > div { padding: 9px 7px !important; }
+}
+@media (max-width: 360px) {
+  #chixus-mobile-viewport.chixus-telemetry-workspace #telemetry-high-level-metrics-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+  #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-messages-tab { min-width: 0; overflow-x: clip; }
+}
