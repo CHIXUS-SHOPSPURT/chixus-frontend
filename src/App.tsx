@@ -15492,9 +15492,9 @@ export function App() {
           {/* MOBILE TOP HEADER (< 1024px) — Clean Single-Column Header + Horizontal Pill Nav (No Sync Bar) */}
           <header
             id="app-top-header"
-            className={`lg:hidden sticky top-0 z-[900] flex flex-col gap-3 border-b px-3.5 py-3 backdrop-blur-md ${
+            className={`lg:hidden sticky top-0 z-[900] flex flex-col gap-3 border-b px-3.5 py-3 backdrop-blur-xl ${
               darkModeTheme
-                ? 'border-slate-800/80 bg-[#070b12]/95'
+                ? 'border-[#223446] bg-[#070B10]/95 shadow-[0_10px_35px_rgba(0,0,0,0.28)]'
                 : 'border-slate-200 bg-white/95'
             }`}
           >
@@ -28145,14 +28145,14 @@ export function App() {
         <nav
           id="chixus-mobile-bottom-nav"
           aria-label="Primary navigation"
-          className={`fixed inset-x-0 bottom-0 z-[950] lg:hidden border-t backdrop-blur-xl ${
+          className={`fixed inset-x-0 bottom-0 z-[950] lg:hidden border-t backdrop-blur-2xl ${
             darkModeTheme
-              ? 'border-slate-800 bg-[#070d19]/95'
+              ? 'border-[#223446] bg-[#070B10]/96 shadow-[0_-14px_42px_rgba(0,0,0,0.48)]'
               : 'border-slate-200 bg-white/95'
           }`}
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="mx-auto grid max-w-3xl grid-cols-6 px-1 pt-2 pb-1">
+          <div className="mx-auto grid max-w-3xl grid-cols-6 items-end gap-1 px-2 pt-2.5 pb-2">
             {[
               { id: 'feed', label: 'Feed', icon: Home },
               { id: 'metrics', label: 'Metrics', icon: Activity },
