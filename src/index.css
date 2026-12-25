@@ -1120,11 +1120,11 @@
   border-color: #294258 !important;
 }
 #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-metrics-tab button,
-#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-search-tab button {
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view button {
   transition: filter .18s ease, border-color .18s ease, transform .18s ease;
 }
 #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-metrics-tab button:hover,
-#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-search-tab button:hover {
+#chixus-mobile-viewport.chixus-telemetry-workspace #network-directory-view button:hover {
   filter: brightness(1.12);
 }
 @media (max-width: 520px) {
