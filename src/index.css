@@ -828,99 +828,32 @@
 
 
 
-/* CHIXUS Vortex splash — dual cyan/violet gyroscopic loop */
-@keyframes chixusSplashSpringV3 {
-  0% { opacity: 0; transform: scale(.76); filter: blur(8px); }
-  68% { opacity: 1; transform: scale(1.035); filter: blur(0); }
-  100% { opacity: 1; transform: scale(1); filter: blur(0); }
-}
-@keyframes chixusAuraVortexV3 {
-  0% { transform: rotate(0deg) scale(.88); opacity: .58; }
-  50% { transform: rotate(180deg) scale(1.12); opacity: .98; }
-  100% { transform: rotate(360deg) scale(.88); opacity: .58; }
-}
-@keyframes chixusMistVortexV3 {
-  0%,100% { transform: scale(.86) rotate(0deg); opacity: .32; }
-  50% { transform: scale(1.16) rotate(180deg); opacity: .78; }
-}
-@keyframes chixusGooVortexV3 {
-  0% { transform: rotate(0deg) scale(.76); opacity: .55; }
-  38% { transform: rotate(178deg) scale(1.1); opacity: 1; }
-  64% { transform: rotate(278deg) scale(.96); opacity: .9; }
-  100% { transform: rotate(360deg) scale(.76); opacity: .55; }
-}
-@keyframes chixusRingAV3 {
-  from { transform: rotate(0deg) scale(.86); }
-  to { transform: rotate(360deg) scale(1.04); }
-}
-@keyframes chixusRingBV3 {
-  from { transform: rotate(360deg) scale(1.04); }
-  to { transform: rotate(0deg) scale(.86); }
-}
-@keyframes chixusDropV3 {
-  0%,100% { transform: translate(0,0) scale(.76); }
-  44% { transform: translate(0,9px) scale(1.2); }
-  72% { transform: translate(0,-5px) scale(.9); }
-}
-@keyframes chixusSheenV3 {
-  0%,8% { transform: translate3d(-150%,0,0) rotate(24deg); opacity: 0; }
-  20% { opacity: .52; }
-  42%,100% { transform: translate3d(155%,0,0) rotate(24deg); opacity: 0; }
-}
-@keyframes chixusDotV3 {
-  0%,100% { transform: scale(.76); opacity: .42; }
-  50% { transform: scale(1.28); opacity: 1; }
-}
-.chixus-loading-splash { background: #090A0E; }
+/* CHIXUS Halo Crown splash — cyan/violet conic-gradient rim */
+@keyframes chixusHaloCrownSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+@keyframes chixusHaloCrownInnerSpin { from { transform:rotate(360deg); } to { transform:rotate(0deg); } }
+@keyframes chixusHaloAmbientBreathe { 0%,100% { transform:scale(.92) rotate(0deg); opacity:.62; } 50% { transform:scale(1.08) rotate(180deg); opacity:1; } }
+@keyframes chixusHaloLogoBreathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.018); } }
+@keyframes chixusHaloSpring { 0% { opacity:0; transform:scale(.76); filter:blur(8px); } 72% { opacity:1; transform:scale(1.035); filter:blur(0); } 100% { opacity:1; transform:scale(1); filter:blur(0); } }
+@keyframes chixusHaloSheen { 0%,10% { transform:translate3d(-155%,0,0) rotate(24deg); opacity:0; } 24% { opacity:.55; } 48%,100% { transform:translate3d(155%,0,0) rotate(24deg); opacity:0; } }
+@keyframes chixusHaloDot { 0%,100% { transform:scale(.78); opacity:.48; } 50% { transform:scale(1.24); opacity:1; } }
+.chixus-loading-splash { background:#090A0E; }
 .chixus-splash-aura { display:grid; place-items:center; overflow:hidden; }
-.chixus-splash-swirl {
-  width:min(94vw,470px); aspect-ratio:1; border-radius:9999px;
-  background:conic-gradient(from 0deg, rgba(34,211,238,.34), rgba(255,255,255,.20) 54deg, rgba(167,139,250,.38) 142deg, rgba(255,255,255,.14) 220deg, rgba(34,211,238,.34) 310deg, rgba(167,139,250,.34));
-  filter:blur(48px); animation:chixusAuraVortexV3 2.89s linear infinite; will-change:transform,opacity;
-}
-.chixus-splash-mist {
-  position:absolute; width:min(64vw,310px); aspect-ratio:1; border-radius:9999px;
-  background:radial-gradient(circle, rgba(255,255,255,.32), rgba(34,211,238,.22) 32%, rgba(167,139,250,.20) 58%, transparent 74%);
-  filter:blur(27px); animation:chixusMistVortexV3 2.89s ease-in-out infinite; will-change:transform,opacity;
-}
+.chixus-splash-swirl { width:min(100vw,520px); aspect-ratio:1; border-radius:9999px; background:conic-gradient(from 0deg,rgba(34,211,238,0) 0deg,rgba(34,211,238,.58) 48deg,rgba(255,255,255,.30) 92deg,rgba(167,139,250,.62) 156deg,rgba(255,255,255,.24) 218deg,rgba(34,211,238,.48) 286deg,rgba(167,139,250,0) 360deg); filter:blur(58px); animation:chixusHaloAmbientBreathe 2.89s ease-in-out infinite; will-change:transform,opacity; }
+.chixus-splash-mist { position:absolute; width:min(66vw,340px); aspect-ratio:1; border-radius:9999px; background:radial-gradient(circle,rgba(255,255,255,.30) 0%,rgba(34,211,238,.23) 34%,rgba(167,139,250,.24) 61%,transparent 76%); filter:blur(34px); animation:chixusHaloAmbientBreathe 2.89s ease-in-out infinite reverse; will-change:transform,opacity; }
 .chixus-splash-stage { perspective:700px; }
 .chixus-splash-tilt { transition:transform 180ms ease-out; transform-style:preserve-3d; }
-.chixus-splash-goo { overflow:visible; animation:chixusSplashSpringV3 .72s cubic-bezier(.22,1.28,.36,1) both; }
-.chixus-goo-orbit { transform-origin:95px 95px; animation:chixusGooVortexV3 2.89s cubic-bezier(.4,0,.2,1) infinite; }
-.chixus-vortex-ring { transform-origin:95px 95px; transform-box:view-box; }
-.chixus-vortex-ring-a { animation:chixusRingAV3 2.89s linear infinite; }
-.chixus-vortex-ring-b { animation:chixusRingBV3 2.89s linear infinite; }
-.chixus-goo-drop { transform-box:fill-box; transform-origin:center; }
-.chixus-goo-drop-a { animation:chixusDropV3 2.89s ease-in-out infinite; }
-.chixus-goo-drop-b { animation:chixusDropV3 2.89s ease-in-out -.72s infinite; }
-.chixus-goo-drop-c { animation:chixusDropV3 2.89s ease-in-out -1.46s infinite; }
-.chixus-cardiac-core { animation:chixusSplashSpringV3 .82s cubic-bezier(.22,1.28,.36,1) .12s both; will-change:transform,opacity,filter; }
-.chixus-splash-sheen {
-  width:46%; height:150%; top:-25%; left:0;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent);
-  transform:translate3d(-150%,0,0) rotate(24deg);
-  animation:chixusSheenV3 2.89s ease-in-out infinite; will-change:transform,opacity;
-}
-.chixus-splash-logo-ready { animation:none; }
-.chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 {
-  background:#22D3EE; box-shadow:0 0 10px rgba(34,211,238,.72),0 0 16px rgba(167,139,250,.28);
-  animation:chixusDotV3 1.35s ease-in-out infinite; will-change:transform,opacity;
-}
+.chixus-halo-crown { position:absolute; z-index:1; width:174px; height:174px; border-radius:50%; background:conic-gradient(from 0deg,#22D3EE 0deg,#FFFFFF 54deg,#A78BFA 132deg,#22D3EE 218deg,#A78BFA 292deg,#FFFFFF 330deg,#22D3EE 360deg); filter:drop-shadow(0 0 10px rgba(34,211,238,.40)) drop-shadow(0 0 20px rgba(167,139,250,.32)); animation:chixusHaloCrownSpin 2.89s linear infinite; will-change:transform; }
+.chixus-halo-crown::before { content:""; position:absolute; inset:5px; border-radius:50%; background:#090A0E; opacity:.98; }
+.chixus-halo-crown-inner { position:absolute; inset:10px; border-radius:50%; border:1px solid transparent; background:conic-gradient(from 180deg,rgba(167,139,250,.9),rgba(255,255,255,.55),rgba(34,211,238,.9),rgba(167,139,250,.9)) border-box; -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask-composite:exclude; animation:chixusHaloCrownInnerSpin 2.89s linear infinite; will-change:transform; }
+.chixus-halo-crown-glint { position:absolute; inset:22px; border-radius:50%; border:1px solid rgba(255,255,255,.16); box-shadow:0 0 14px rgba(34,211,238,.12),inset 0 0 12px rgba(167,139,250,.08); }
+.chixus-cardiac-core { animation:chixusHaloSpring .82s cubic-bezier(.22,1.28,.36,1) .08s both,chixusHaloLogoBreathe 2.89s ease-in-out .9s infinite; will-change:transform,opacity,filter; }
+.chixus-cardiac-core img { display:block; }
+.chixus-splash-sheen { width:48%; height:150%; top:-25%; left:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,.48),transparent); transform:translate3d(-155%,0,0) rotate(24deg); animation:chixusHaloSheen 2.89s ease-in-out infinite; will-change:transform,opacity; }
+.chixus-splash-logo-ready { animation:chixusHaloSpring .35s ease-out both; }
+.chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 { background:#22D3EE; box-shadow:0 0 10px rgba(34,211,238,.72),0 0 16px rgba(167,139,250,.28); animation:chixusHaloDot 1.35s ease-in-out infinite; will-change:transform,opacity; }
 .chixus-harmonic-dot-2 { background:#A78BFA; animation-delay:.22s; }
 .chixus-harmonic-dot-3 { animation-delay:.44s; }
-@media (prefers-reduced-motion:reduce) {
-  .chixus-splash-swirl,.chixus-splash-mist,.chixus-splash-goo,.chixus-goo-orbit,
-  .chixus-vortex-ring,.chixus-goo-drop,.chixus-cardiac-core,.chixus-splash-sheen,
-  .chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 {
-    animation:none !important; transform:none !important; filter:none !important;
-  }
-  .chixus-splash-tilt { transition:none !important; transform:none !important; }
-  .chixus-splash-swirl { opacity:.48; }
-  .chixus-splash-mist { opacity:.55; }
-  .chixus-splash-goo { opacity:.32; }
-  .chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 { opacity:.85; }
-}
-
+@media (prefers-reduced-motion:reduce) { .chixus-splash-swirl,.chixus-splash-mist,.chixus-halo-crown,.chixus-halo-crown-inner,.chixus-cardiac-core,.chixus-splash-sheen,.chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 { animation:none !important; transform:none !important; filter:none !important; } .chixus-splash-tilt { transition:none !important; transform:none !important; } .chixus-splash-swirl { opacity:.48; } .chixus-splash-mist { opacity:.55; } .chixus-harmonic-dot-1,.chixus-harmonic-dot-2,.chixus-harmonic-dot-3 { opacity:.85; } }
 /* Shared Telemetry Workspace visual system, scoped to the authenticated app shell.
    This changes presentation only; tab state, routes, and actions remain untouched. */
 #chixus-mobile-viewport.chixus-telemetry-workspace {
