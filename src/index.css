@@ -958,3 +958,60 @@
 #desktop-left-rail {
   border-color: #223446 !important;
 }
+
+/* CHIXUS Telemetry Workspace — concrete component-level dark UI pass */
+#chixus-mobile-viewport.chixus-telemetry-workspace {
+  --chixus-canvas: #070B10; --chixus-card: #0D141D; --chixus-input: #121C27;
+  --chixus-cyan: #19B8E6; --chixus-amber: #F5A524; --chixus-edge: #223446;
+  background: var(--chixus-canvas) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace {
+  background: radial-gradient(ellipse at 50% -18%, rgba(25,184,230,.095), transparent 48%), var(--chixus-canvas);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #app-top-header {
+  border-color: var(--chixus-edge) !important; background: rgba(7,11,16,.96) !important;
+  box-shadow: 0 10px 34px rgba(0,0,0,.24);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #header-chixus-brand {
+  border-color: rgba(25,184,230,.78) !important;
+  box-shadow: 0 0 0 3px rgba(25,184,230,.07), 0 0 24px rgba(25,184,230,.22) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #header-operator-id-display {
+  color: #8FA7B8 !important; letter-spacing: .09em !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace input,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace textarea,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace select {
+  background-color: var(--chixus-input); border-color: var(--chixus-edge); color: #E6F0F7;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace input:focus,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace textarea:focus,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace select:focus {
+  outline: 2px solid rgba(25,184,230,.48); outline-offset: 1px; border-color: var(--chixus-cyan);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace button:focus-visible,
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button:focus-visible {
+  outline: 2px solid var(--chixus-cyan); outline-offset: 3px;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-center-workspace button:disabled {
+  opacity: .42; cursor: not-allowed; filter: saturate(.55);
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav {
+  border-color: var(--chixus-edge) !important; background: rgba(7,11,16,.97) !important;
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button { min-height: 52px; }
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button[aria-current="page"] {
+  border-color: rgba(25,184,230,.24); background: linear-gradient(180deg, rgba(25,184,230,.10), rgba(13,20,29,.8));
+}
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button[aria-label="Open photo inspection"] { min-height: 58px; }
+#chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button[aria-label="Open photo inspection"] > span {
+  border-radius: 15px !important; transform: translateY(-1px);
+}
+@media (max-width: 380px) {
+  #chixus-mobile-viewport.chixus-telemetry-workspace #app-top-header { padding-left: 10px; padding-right: 10px; }
+  #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav .mx-auto { padding-left: 4px; padding-right: 4px; gap: 2px; }
+  #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button { padding-left: 2px; padding-right: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chixus-mobile-viewport.chixus-telemetry-workspace #chixus-mobile-bottom-nav button { transition: none !important; }
+}
