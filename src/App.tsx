@@ -15846,7 +15846,7 @@ export function App() {
             {/* 1. NETWORK / FEED TAB                                    */}
             {/* ======================================================== */}
             {activeTab === 'feed' && (
-              <div className="flex flex-col gap-3.5">
+              <div id="chixus-feed-tab" className="flex flex-col gap-3.5">
                 {/* Shared hidden media input for both Mobile & Desktop post composers */}
                 <input
                   ref={postFileInputRef}
@@ -16939,7 +16939,7 @@ export function App() {
           {/* 2. INSPECTOR / DIAGNOSTICS TAB                           */}
           {/* ======================================================== */}
           {activeTab === 'inspect' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div id="chixus-inspect-tab" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {isGuestMode && (
                 <div style={{ border: '1px solid #38bdf8', borderRadius: '12px', padding: '12px 14px', background: darkModeTheme ? 'rgba(8,47,73,0.35)' : '#eff6ff', color: darkModeTheme ? '#e0f2fe' : '#0c4a6e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div>
@@ -17922,7 +17922,7 @@ export function App() {
           {/* 3. METRICS / TELEMETRY TAB (Dual-Screen Separation)      */}
           {/* ======================================================== */}
           {activeTab === 'metrics' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%', boxSizing: 'border-box' }}>
+            <div id="chixus-metrics-tab" style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%', boxSizing: 'border-box' }}>
               {/* High-Level Merged Metrics Data Blocks (Sovereign Fleet removed as requested) */}
               <div
                 id="telemetry-high-level-metrics-grid"
@@ -18599,6 +18599,7 @@ export function App() {
           {/* ======================================================== */}
           {activeTab === 'messages' && (
             <div
+              id="chixus-messages-tab"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
