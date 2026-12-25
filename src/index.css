@@ -826,3 +826,135 @@
   .chixus-inspect-overlay-grid { animation: none !important; opacity: .6; }
 }
 
+
+
+/* CHIXUS liquid-glue splash: 2.92s blue/white ambient loop */
+@keyframes chixusSplashSpringV2 {
+  0% { opacity: 0; transform: scale(.76); filter: blur(8px); }
+  68% { opacity: 1; transform: scale(1.035); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+@keyframes chixusBlueSwirlV2 {
+  0% { transform: rotate(0deg) scale(.94); opacity: .68; }
+  50% { transform: rotate(180deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(360deg) scale(.94); opacity: .68; }
+}
+@keyframes chixusMistV2 {
+  0%, 100% { transform: scale(.9); opacity: .32; }
+  50% { transform: scale(1.12); opacity: .72; }
+}
+@keyframes chixusGooOrbitV2 {
+  0% { transform: rotate(0deg) scale(.82); opacity: .5; }
+  42% { transform: rotate(155deg) scale(1.05); opacity: 1; }
+  68% { transform: rotate(258deg) scale(.98); opacity: .9; }
+  100% { transform: rotate(360deg) scale(.82); opacity: .5; }
+}
+@keyframes chixusGooDropV2 {
+  0%, 100% { transform: translate(0, 0) scale(.78); }
+  45% { transform: translate(0, 8px) scale(1.16); }
+  72% { transform: translate(0, -4px) scale(.9); }
+}
+@keyframes chixusSheenV2 {
+  0%, 8% { transform: translate3d(-150%, 0, 0) rotate(24deg); opacity: 0; }
+  20% { opacity: .48; }
+  40% { transform: translate3d(155%, 0, 0) rotate(24deg); opacity: 0; }
+  100% { transform: translate3d(155%, 0, 0) rotate(24deg); opacity: 0; }
+}
+@keyframes chixusDotBreathV2 {
+  0%, 100% { transform: scale(.78); opacity: .42; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+.chixus-loading-splash { background: #090A0E; }
+.chixus-splash-aura { display: grid; place-items: center; overflow: hidden; }
+.chixus-splash-swirl {
+  width: min(92vw, 440px); aspect-ratio: 1; border-radius: 9999px;
+  background: conic-gradient(from 0deg, rgba(59,130,246,.24), rgba(255,255,255,.15) 72deg, rgba(59,130,246,.38) 165deg, rgba(255,255,255,.10) 245deg, rgba(59,130,246,.24) 360deg);
+  filter: blur(48px); animation: chixusBlueSwirlV2 2.92s linear infinite; will-change: transform, opacity;
+}
+.chixus-splash-mist {
+  position: absolute; width: min(60vw, 280px); aspect-ratio: 1; border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255,255,255,.22), rgba(59,130,246,.17) 48%, transparent 72%);
+  filter: blur(26px); animation: chixusMistV2 2.92s ease-in-out infinite; will-change: transform, opacity;
+}
+.chixus-splash-stage { perspective: 700px; }
+.chixus-splash-tilt { transition: transform 180ms ease-out; transform-style: preserve-3d; }
+.chixus-splash-goo { overflow: visible; animation: chixusSplashSpringV2 .72s cubic-bezier(.22,1.28,.36,1) both; }
+.chixus-goo-orbit { transform-origin: 95px 95px; animation: chixusGooOrbitV2 2.92s cubic-bezier(.4,0,.2,1) infinite; }
+.chixus-goo-drop { transform-box: fill-box; transform-origin: center; }
+.chixus-goo-drop-a { animation: chixusGooDropV2 2.92s ease-in-out infinite; }
+.chixus-goo-drop-b { animation: chixusGooDropV2 2.92s ease-in-out -.72s infinite; }
+.chixus-goo-drop-c { animation: chixusGooDropV2 2.92s ease-in-out -1.46s infinite; }
+.chixus-cardiac-core { animation: chixusSplashSpringV2 .82s cubic-bezier(.22,1.28,.36,1) .12s both; will-change: transform, opacity, filter; }
+.chixus-splash-sheen {
+  width: 46%; height: 150%; top: -25%; left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.38), transparent);
+  transform: translate3d(-150%,0,0) rotate(24deg);
+  animation: chixusSheenV2 2.92s ease-in-out infinite; will-change: transform, opacity;
+}
+.chixus-splash-logo-ready { animation: none; }
+.chixus-harmonic-dot-1, .chixus-harmonic-dot-2, .chixus-harmonic-dot-3 {
+  background: #3B82F6; box-shadow: 0 0 10px rgba(59,130,246,.72);
+  animation: chixusDotBreathV2 1.35s ease-in-out infinite; will-change: transform, opacity;
+}
+.chixus-harmonic-dot-2 { animation-delay: .22s; }
+.chixus-harmonic-dot-3 { animation-delay: .44s; }
+@media (prefers-reduced-motion: reduce) {
+  .chixus-splash-swirl, .chixus-splash-mist, .chixus-splash-goo,
+  .chixus-goo-orbit, .chixus-goo-drop, .chixus-cardiac-core,
+  .chixus-splash-sheen, .chixus-harmonic-dot-1, .chixus-harmonic-dot-2,
+  .chixus-harmonic-dot-3 {
+    animation: none !important; transform: none !important; filter: none !important;
+  }
+  .chixus-splash-swirl { opacity: .45; }
+  .chixus-splash-mist { opacity: .5; }
+  .chixus-splash-goo { opacity: .35; }
+  .chixus-harmonic-dot-1, .chixus-harmonic-dot-2, .chixus-harmonic-dot-3 { opacity: .85; }
+}
+
+/* Shared Telemetry Workspace visual system, scoped to the authenticated app shell.
+   This changes presentation only; tab state, routes, and actions remain untouched. */
+#chixus-mobile-viewport.chixus-telemetry-workspace {
+  --chixus-canvas: #070B10;
+  --chixus-card: #0D141D;
+  --chixus-elevated: #121C27;
+  --chixus-line: #223446;
+  --chixus-cyan: #19B8E6;
+  --chixus-amber: #F5A524;
+  background: var(--chixus-canvas) !important;
+  color: #E8F0F7;
+}
+.chixus-telemetry-workspace [class*="rounded-2xl"][class*="border"] {
+  border-color: var(--chixus-line) !important;
+}
+.chixus-telemetry-workspace article[class*="rounded-2xl"],
+.chixus-telemetry-workspace section [class*="rounded-2xl"][class*="border"][class*="bg-"] {
+  background-color: var(--chixus-card);
+}
+.chixus-telemetry-workspace input:not([type="checkbox"]):not([type="radio"]),
+.chixus-telemetry-workspace textarea,
+.chixus-telemetry-workspace select {
+  background-color: var(--chixus-elevated);
+  border-color: var(--chixus-line);
+  color: #E8F0F7;
+}
+.chixus-telemetry-workspace input:focus-visible,
+.chixus-telemetry-workspace textarea:focus-visible,
+.chixus-telemetry-workspace select:focus-visible,
+.chixus-telemetry-workspace button:focus-visible,
+.chixus-telemetry-workspace a:focus-visible {
+  outline: 2px solid var(--chixus-cyan);
+  outline-offset: 3px;
+}
+.chixus-telemetry-workspace button:active:not(:disabled) { transform: translateY(1px); }
+.chixus-telemetry-workspace button:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+  filter: saturate(.55);
+}
+#chixus-mobile-bottom-nav {
+  border-color: #223446 !important;
+  background: rgba(13,20,29,.96) !important;
+}
+#desktop-left-rail {
+  border-color: #223446 !important;
+}
