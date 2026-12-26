@@ -15992,7 +15992,7 @@ export function App() {
 
                   <button
                     type="submit"
-                    disabled={(!isGuestMode && !safeTrim(newPostContent) && !newPostImage && !newPostVideo) || isUploadingPostVideo}
+                    disabled={(!isGuestMode && !safeTrim(newPostHeadline) && !safeTrim(newPostContent) && !newPostImage && !newPostVideo) || isUploadingPostVideo}
                     className="tactical-brushed-silver-btn flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-mono text-[13px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="h-3.5 w-3.5 -rotate-12 text-[#070a10]" />
@@ -16101,7 +16101,7 @@ export function App() {
 
                     <button
                       type="submit"
-                      disabled={!isGuestMode && !safeTrim(newPostContent) && !newPostImage}
+                      disabled={!isGuestMode && !safeTrim(newPostHeadline) && !safeTrim(newPostContent) && !newPostImage}
                       className="tactical-brushed-silver-btn flex h-[54px] shrink-0 items-center justify-center gap-2 rounded-xl px-3 xl:px-4 text-xs font-extrabold text-[#070a10] shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Send className="h-3.5 w-3.5 -rotate-12 text-[#070a10]" />
