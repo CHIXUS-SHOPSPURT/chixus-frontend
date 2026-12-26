@@ -15915,8 +15915,8 @@ export function App() {
                         referrerPolicy="no-referrer"
                       />
                     </div>
-                    <input
                     <div className="min-w-0 flex-1 flex flex-col gap-2">
+                    <input
                       id="feed-creator-headline"
                       type="text"
                       value={newPostHeadline}
@@ -16054,8 +16054,8 @@ export function App() {
                       />
                     </button>
 
-                    <input
                     <div className="min-w-0 flex-1 flex flex-col gap-2">
+                    <input
                       id="desktop-feed-creator-headline"
                       type="text"
                       value={newPostHeadline}
