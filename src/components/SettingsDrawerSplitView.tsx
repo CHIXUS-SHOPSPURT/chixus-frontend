@@ -335,6 +335,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   const [emailAlerts, setEmailAlerts] = useState(
     preferencesProp?.emailAlerts ?? DEFAULT_USER_PREFERENCES.emailAlerts
   );
+  const [marketingEmails, setMarketingEmails] = useState<boolean>(preferencesProp?.marketingEmails ?? false);
 
   const [inAppAlerts, setInAppAlerts] = useState(
     preferencesProp?.inAppAlerts ?? DEFAULT_USER_PREFERENCES.inAppAlerts
@@ -380,6 +381,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
   useEffect(() => {
     if (!preferencesProp) return;
     setEmailAlerts(preferencesProp.emailAlerts);
+    setMarketingEmails(preferencesProp.marketingEmails ?? false);
     setInAppAlerts(preferencesProp.inAppAlerts);
     setSoundFeedbackActive(preferencesProp.soundFeedback);
     setIsIdPublic(preferencesProp.isIdPublic);
@@ -390,6 +392,7 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
 
   const currentPreferencesSnapshot = (): UserPreferencesPayload => ({
     emailAlerts,
+    marketingEmails,
     inAppAlerts,
     soundFeedback: soundFeedbackActive,
     isIdPublic,
@@ -1911,6 +1914,25 @@ export const SettingsDrawerSplitView: React.FC<SettingsDrawerSplitViewProps> = (
               {/* ============================================================ */}
               {activeTab === 'notifications' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+                  <div style={{ padding: '18px', borderRadius: '12px', background: darkModeTheme ? '#121622' : '#f8fafc', border: darkModeTheme ? '1px solid #252b3d' : '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 900, fontFamily: 'monospace', color: '#38bdf8', marginBottom: '8px' }}>CHIXUS MARKETING EMAILS</div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '14px', lineHeight: 1.5 }}>Receive product news, feature announcements and occasional CHIXUS updates. This is optional and separate from essential account and security emails.</div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
+                      <div>
+                        <div style={{ fontSize: '12.5px', fontWeight: 700, fontFamily: 'monospace' }}>Receive marketing emails</div>
+                        <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '2px' }}>You can switch this off at any time.</div>
+                      </div>
+                      <button type="button" role="switch" aria-label="CHIXUS marketing emails" aria-checked={marketingEmails} disabled={savingPrefKey === 'marketingEmails'} onClick={async () => {
+                        if (savingPrefKey === 'marketingEmails') return;
+                        const previous = marketingEmails;
+                        const next = !previous;
+                        setMarketingEmails(next);
+                        await persistPreferenceChange({ ...currentPreferencesSnapshot(), marketingEmails: next }, 'marketingEmails', () => setMarketingEmails(previous));
+                      }} style={{ position: 'relative', width: '42px', height: '24px', borderRadius: '999px', background: marketingEmails ? '#0284c7' : '#475569', border: 'none', cursor: savingPrefKey === 'marketingEmails' ? 'wait' : 'pointer', opacity: savingPrefKey === 'marketingEmails' ? 0.6 : 1, padding: '2px', flexShrink: 0 }}>
+                        <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#ffffff', transform: marketingEmails ? 'translateX(18px)' : 'translateX(0)', transition: 'transform 0.2s ease', boxShadow: '0 2px 4px rgba(0,0,0,0.2)' }} />
+                      </button>
+                    </div>
+                  </div>
                   {/* Email Alerts Group */}
                   <div
                     style={{
