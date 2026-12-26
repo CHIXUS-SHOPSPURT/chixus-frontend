@@ -2627,6 +2627,9 @@ export function App() {
   const [isTermsAccordionOpen, setIsTermsAccordionOpen] = useState<boolean>(false);
   const [showTermsAgreementModal, setShowTermsAgreementModal] = useState<boolean>(false);
   const [termsAgreedChecked, setTermsAgreedChecked] = useState<boolean>(false);
+  const [marketingConsentChecked, setMarketingConsentChecked] = useState<boolean>(() => {
+    try { return localStorage.getItem('chixus_marketing_email_consent_v1') === 'true'; } catch { return false; }
+  });
 
   // Settings & Help Center Responsive Navigation Drawers
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
@@ -3186,6 +3189,17 @@ export function App() {
               }}
             >
               By ticking this box, I explicitly agree to the CHIXUS Terms, System Policies, and Sovereign Mesh Logging Compliance clauses.
+            </label>
+          </div>
+
+          <div id="marketing-email-consent-clause" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px', borderRadius: '10px', background: marketingConsentChecked ? 'rgba(56, 189, 248, 0.08)' : 'rgba(15, 23, 42, 0.35)', border: '1px solid rgba(148, 163, 184, 0.2)', marginBottom: '12px' }}>
+            <input type="checkbox" id="marketing-email-consent-checkbox" checked={marketingConsentChecked} onChange={(e) => {
+              const checked = e.target.checked;
+              setMarketingConsentChecked(checked);
+              try { localStorage.setItem('chixus_marketing_email_consent_v1', checked ? 'true' : 'false'); } catch {}
+            }} style={{ width: '18px', height: '18px', accentColor: '#38bdf8', marginTop: '2px', flexShrink: 0 }} />
+            <label htmlFor="marketing-email-consent-checkbox" style={{ fontSize: '11px', fontFamily: 'monospace', lineHeight: 1.45, color: marketingConsentChecked ? '#f8fafc' : '#94a3b8', cursor: 'pointer' }}>
+              I would like to receive CHIXUS product updates, feature announcements and marketing emails. I understand this is optional and I can unsubscribe at any time.
             </label>
           </div>
 
@@ -14413,7 +14427,8 @@ export function App() {
                           email: regEmail.trim(),
                           password: trimmedPass,
                           headline: regHeadline.trim() || '',
-                          country: activeCountry
+                          country: activeCountry,
+                          marketingEmails: marketingConsentChecked || (() => { try { return localStorage.getItem('chixus_marketing_email_consent_v1') === 'true'; } catch { return false; } })()
                         });
 
                         const finalAssignedId = (regResult.user.chixus_id || candidateId).toUpperCase();
