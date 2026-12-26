@@ -160,6 +160,7 @@ export interface InAppNotificationPreferences {
 
 export interface UserPreferencesPayload {
   emailAlerts: EmailAlertPreferences;
+  marketingEmails: boolean;
   inAppAlerts: InAppNotificationPreferences;
   soundFeedback: boolean;
   isIdPublic: boolean;
