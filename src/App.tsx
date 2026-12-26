@@ -15916,6 +15916,7 @@ export function App() {
                       />
                     </div>
                     <input
+                    <div className="min-w-0 flex-1 flex flex-col gap-2">
                       id="feed-creator-headline"
                       type="text"
                       value={newPostHeadline}
@@ -15945,6 +15946,7 @@ export function App() {
                           : 'border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400'
                       }`}
                     />
+                    </div>
                   </div>
 
                   {newPostVideoPreview ? (
@@ -16002,7 +16004,7 @@ export function App() {
                   {!isGuestMode && (
                     <PostDraftStatusBar
                       darkMode={darkModeTheme}
-                      hasActiveContent={Boolean(safeTrim(newPostContent) || newPostImage)}
+                      hasActiveContent={Boolean(safeTrim(newPostHeadline) || safeTrim(newPostContent) || newPostImage)}
                       lastSavedAt={postDraftLastSavedAt}
                       wasRecovered={postDraftRecovered}
                       imageOmittedDueToQuota={postDraftImageOmitted}
@@ -16053,6 +16055,7 @@ export function App() {
                     </button>
 
                     <input
+                    <div className="min-w-0 flex-1 flex flex-col gap-2">
                       id="desktop-feed-creator-headline"
                       type="text"
                       value={newPostHeadline}
@@ -16082,6 +16085,7 @@ export function App() {
                           : 'border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400'
                       }`}
                     />
+                    </div>
 
                     <button
                       type="button"
@@ -16130,7 +16134,7 @@ export function App() {
                   {!isGuestMode && (
                     <PostDraftStatusBar
                       darkMode={darkModeTheme}
-                      hasActiveContent={Boolean(safeTrim(newPostContent) || newPostImage)}
+                      hasActiveContent={Boolean(safeTrim(newPostHeadline) || safeTrim(newPostContent) || newPostImage)}
                       lastSavedAt={postDraftLastSavedAt}
                       wasRecovered={postDraftRecovered}
                       imageOmittedDueToQuota={postDraftImageOmitted}
