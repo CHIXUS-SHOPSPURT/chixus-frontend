@@ -18,6 +18,7 @@ export const PHONE_CHANGE_CONFIRMATION_MESSAGE =
   'A confirmation link has been sent to your registered email address. Please check your inbox to authorize this phone number change.';
 
 export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
+  marketingEmails: false,
   emailAlerts: {
     weeklyReport: true,
     verifiedOnly: false,
@@ -225,6 +226,7 @@ export function normalizePreferences(raw: Record<string, any> | null | undefined
     rawTheme === 'dark' || rawTheme === 'white' || rawTheme === 'system' ? rawTheme : 'dark';
 
   return {
+    marketingEmails: boolOr(p.marketingEmails ?? p.marketing_emails_enabled, false),
     emailAlerts: {
       weeklyReport: boolOr(ea.weeklyReport ?? ea.weekly_report ?? ea.email_weekly_report, DEFAULT_USER_PREFERENCES.emailAlerts.weeklyReport),
       verifiedOnly: boolOr(ea.verifiedOnly ?? ea.verified_only ?? ea.email_verified_only, DEFAULT_USER_PREFERENCES.emailAlerts.verifiedOnly),
@@ -254,6 +256,8 @@ export function normalizePreferences(raw: Record<string, any> | null | undefined
 export function serializePreferencesForBackend(prefs: UserPreferencesPayload): Record<string, any> {
   return {
     emailAlerts: { ...prefs.emailAlerts },
+    marketingEmails: prefs.marketingEmails,
+    marketing_emails_enabled: prefs.marketingEmails,
     inAppAlerts: { ...prefs.inAppAlerts },
     soundFeedback: prefs.soundFeedback,
     isIdPublic: prefs.isIdPublic,
@@ -420,6 +424,7 @@ export async function registerOperatorAccount(input: {
   password: string;
   headline?: string;
   country: string;
+  marketingEmails?: boolean;
 }): Promise<{
   token: string;
   user: PermanentUserIdentity;
@@ -448,7 +453,8 @@ export async function registerOperatorAccount(input: {
       email: input.email.trim().toLowerCase(),
       password: input.password.trim(),
       headline: (input.headline || '').trim(),
-      country: input.country.trim()
+      country: input.country.trim(),
+      marketing_emails_enabled: input.marketingEmails === true
     })
   });
 
