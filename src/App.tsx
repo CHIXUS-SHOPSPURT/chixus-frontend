@@ -4921,6 +4921,7 @@ export function App() {
   };
 
   const initialRestoredPostDraft = readStoredPostDraft(postDraftStorageKey);
+  const [newPostHeadline, setNewPostHeadline] = useState('');
   const [newPostContent, setNewPostContent] = useState<string>(
     initialRestoredPostDraft?.content || ''
   );
@@ -9825,8 +9826,10 @@ export function App() {
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requireAuthForAction('feed', 'create_post')) return;
-    const cleanContent = safeTrim(newPostContent);
-    if (!cleanContent && !newPostImage && !newPostVideo) return;
+    const description = safeTrim(newPostContent);
+    const headline = safeTrim(newPostHeadline);
+    const cleanContent = headline ? `[[CHIXUS_HEADLINE]]${headline}\n\n${description}` : description;
+    if (!headline && !description && !newPostImage && !newPostVideo) return;
     sound.playSuccess();
     const myNodeId = getMyActiveNodeId() || '';
     let uploadedVideo: any = null;
@@ -9853,7 +9856,7 @@ export function App() {
       postMedia: newPostImage || uploadedVideo?.media_url || undefined, postMediaType: uploadedVideo ? 'video' : 'image'
     };
     setPosts((prev) => [newPost, ...prev]);
-    setNewPostContent(''); setNewPostImage(null); setNewPostVideo(null);
+    setNewPostHeadline(''); setNewPostContent(''); setNewPostImage(null); setNewPostVideo(null);
     if (newPostVideoPreview) URL.revokeObjectURL(newPostVideoPreview);
     setNewPostVideoPreview(null); clearPersistedPostDraft();
     logUserActivity('Published a new post on Feed: ' + cleanContent.slice(0, 80) + (uploadedVideo ? ' (with video)' : newPostImage ? ' (with photo)' : ''));
@@ -15807,15 +15810,6 @@ export function App() {
                     <span className="flex-1 text-base font-semibold">Account &amp; Profile</span>
                     <ChevronRight className="h-5 w-5 text-slate-400" />
                   </button>
-                  <button type="button" id="more-scan-reader-btn" onClick={() => {
-                    sound.playClick();
-                    if (!requireAuthForAction(activeTab, 'scan_reader')) return;
-                    setIsScanReaderOpen(true);
-                  }} className={'flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ' + (darkModeTheme ? 'border-sky-500/40 bg-sky-500/10 text-slate-100 hover:border-sky-400' : 'border-sky-200 bg-sky-50 text-slate-900 hover:border-sky-500')}>
-                    <Activity className="h-7 w-7 shrink-0 text-sky-400" />
-                    <span className="flex-1"><span className="block text-base font-semibold">Scan Reader</span><span className="mt-1 block text-xs opacity-60">Search and share diagnostic records</span></span>
-                    <ChevronRight className="h-5 w-5 text-slate-400" />
-                  </button>
                   <button type="button" id="more-settings-btn" onClick={() => {
                     sound.playClick();
                     setIsSettingsDrawerOpen(true);
@@ -15830,14 +15824,6 @@ export function App() {
                   }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
                     <HelpCircle className="h-7 w-7 shrink-0 text-sky-400" />
                     <span className="flex-1 text-base font-semibold">Help Center</span>
-                    <ChevronRight className="h-5 w-5 text-slate-400" />
-                  </button>
-                  <button type="button" id="more-inspect-lab-btn" onClick={() => {
-                    sound.playClick();
-                    setIsInspectLabOpen(true);
-                  }} className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${darkModeTheme ? 'border-slate-700/80 bg-[#0d1728] text-slate-100 hover:border-sky-400/70' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-sky-500'}`}>
-                    <Cpu className="h-7 w-7 shrink-0 text-sky-400" />
-                    <span className="flex-1 text-base font-semibold">Inspect Lab</span>
                     <ChevronRight className="h-5 w-5 text-slate-400" />
                   </button>
                   <button type="button" id="more-sign-out-btn" onClick={() => {
@@ -15929,6 +15915,17 @@ export function App() {
                         referrerPolicy="no-referrer"
                       />
                     </div>
+                    <input
+                      id="feed-creator-headline"
+                      type="text"
+                      value={newPostHeadline}
+                      onChange={(e) => setNewPostHeadline(e.target.value)}
+                      readOnly={isGuestMode}
+                      onFocus={(e) => { if (isGuestMode) { e.currentTarget.blur(); requireAuthForAction('feed', 'create_post'); } }}
+                      maxLength={140}
+                      placeholder="Headline — what is this update about?"
+                      className={`w-full rounded-xl border px-3.5 py-3 text-sm font-semibold outline-none ${darkModeTheme ? 'border-slate-700/70 bg-[#070b12] text-slate-100 placeholder:text-slate-400 focus:border-cyan-400/60' : 'border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400'}`}
+                    />
                     <textarea
                       id="feed-creator-textarea"
                       rows={3}
@@ -15941,7 +15938,7 @@ export function App() {
                       }}
                       value={newPostContent}
                       onChange={(e) => setNewPostContent(e.target.value)}
-                      placeholder={tr('Share a technical update, circuit blueprint, or verification telemetry...', userPreferences.language)}
+                      placeholder="Write the details, context, or findings here..."
                       className={`flex-1 rounded-xl border px-3.5 py-2.5 font-mono text-xs leading-relaxed outline-none resize-none ${
                         darkModeTheme
                           ? 'border-slate-700/70 bg-[#070b12] text-slate-100 placeholder:text-slate-400 focus:border-cyan-400/60'
@@ -16055,6 +16052,17 @@ export function App() {
                       />
                     </button>
 
+                    <input
+                      id="desktop-feed-creator-headline"
+                      type="text"
+                      value={newPostHeadline}
+                      onChange={(e) => setNewPostHeadline(e.target.value)}
+                      readOnly={isGuestMode}
+                      onFocus={(e) => { if (isGuestMode) { e.currentTarget.blur(); requireAuthForAction('feed', 'create_post'); } }}
+                      maxLength={140}
+                      placeholder="Headline — what is this update about?"
+                      className={`w-full rounded-xl border px-3.5 py-3 text-sm font-semibold outline-none ${darkModeTheme ? 'border-slate-700/70 bg-[#070b12] text-slate-100 placeholder:text-slate-400 focus:border-cyan-400/60' : 'border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400'}`}
+                    />
                     <textarea
                       id="desktop-feed-creator-textarea"
                       rows={2}
@@ -16067,7 +16075,7 @@ export function App() {
                       }}
                       value={newPostContent}
                       onChange={(e) => setNewPostContent(e.target.value)}
-                      placeholder={tr('Share a technical update, circuit blueprint, or verification telemetry...', userPreferences.language)}
+                      placeholder="Write the details, context, or findings here..."
                       className={`min-h-[54px] min-w-0 flex-1 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed outline-none resize-none ${
                         darkModeTheme
                           ? 'border-slate-700/70 bg-[#090d16] text-slate-100 placeholder:text-slate-400 focus:border-cyan-400/60'
@@ -16404,7 +16412,18 @@ export function App() {
                           darkModeTheme ? 'text-slate-100' : 'text-slate-900'
                         }`}
                       >
-                        {post.content}
+                        {post.content.startsWith('[[CHIXUS_HEADLINE]]') ? (
+                          <>
+                            <div className={`mb-2 text-base font-bold tracking-tight ${darkModeTheme ? 'text-white' : 'text-slate-950'}`}>
+                              {post.content.slice('[[CHIXUS_HEADLINE]]'.length).split('\n\n')[0]}
+                            </div>
+                            {post.content.slice('[[CHIXUS_HEADLINE]]'.length).includes('\n\n') ? (
+                              <div className={darkModeTheme ? 'text-slate-200' : 'text-slate-700'}>
+                                {post.content.slice('[[CHIXUS_HEADLINE]]'.length).split('\n\n').slice(1).join('\n\n')}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : post.content}
                       </div>
                     ) : null}
 
